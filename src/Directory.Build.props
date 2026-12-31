@@ -1,0 +1,37 @@
+<Project>
+  <!-- Shared by the packages: Xunit.Microsoft.DependencyInjection and Xunit.Microsoft.DependencyInjection.AspNetCore -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- The version of both packages, which are only released together - can be overridden by build system -->
+    <Version Condition="'$(Version)' == ''">11.2.0</Version>
+
+    <!-- NuGet Package Properties -->
+    <Authors>Arash Sabet</Authors>
+    <Company>Umplify Technologies Inc.</Company>
+    <Copyright>2026 - All rights reserved, Umplify Technologies Inc.</Copyright>
+    <PackageProjectUrl>https://umplify.github.io/xunit-dependency-injection/</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+
+    <!-- Enable XML documentation output for NuGet consumers -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Enforce completeness: do NOT suppress CS1591 (removed) -->
+
+    <!-- Repository / SourceLink metadata -->
+    <RepositoryUrl>https://github.com/Umplify/xunit-dependency-injection</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnableSourceLink>true</EnableSourceLink>
+
+    <!-- Optional: mark builds as CI to embed commit information when built on CI -->
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>

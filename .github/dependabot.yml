@@ -13,3 +13,6 @@ updates:
   # Each target framework stays on its own major version, see Directory.Packages.props.
   - dependency-name: "Microsoft.Extensions.*"
     update-types: ["version-update:semver-major"]
+  # Each target framework stays on its own major version, see Directory.Packages.props.
+  - dependency-name: "Microsoft.AspNetCore.Mvc.Testing"
+    update-types: ["version-update:semver-major"]
