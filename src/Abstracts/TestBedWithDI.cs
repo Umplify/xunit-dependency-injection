@@ -12,9 +12,9 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 {
 	// Taken when the instance is created, because it can be asked for services by code that runs without the context
 	// of the test, for example a callback from a test server.
-	private readonly string _testId = TestScopeTracker.CurrentTestId;
+	private readonly object _test = TestScopeTracker.CurrentTest;
 
-	// Kept, so that using it after the test has finished fails instead of creating a scope that nobody releases.
+	// Kept, so that a test that is abandoned after a timeout does not get a second scope once this one is released.
 	private IServiceProvider? _testScope;
 
 	/// <summary>
@@ -118,7 +118,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 
 	/// <summary>The scope of the test if the fixture gives it one, otherwise the fixture's root provider.</summary>
 	private IServiceProvider GetServices()
-		=> (_testScope ??= _fixture.GetTestScope(_testId, _testOutputHelper)) ?? _fixture.GetServiceProvider(_testOutputHelper);
+		=> (_testScope ??= _fixture.GetTestScopeIfEnabled(_test, _testOutputHelper)) ?? _fixture.GetServiceProvider(_testOutputHelper);
 
 	private object? ResolveServiceCore(Type serviceType, string? key)
 	{

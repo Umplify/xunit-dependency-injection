@@ -6,24 +6,29 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// </summary>
 internal sealed class TestScopeTracker
 {
-	/// <summary>The key for scopes created while no test was running. Test unique IDs are never empty.</summary>
-	private const string NoTest = "";
+	/// <summary>The key for scopes created while no test was running.</summary>
+	private static readonly object NoTest = new();
 
 	private readonly Lock _lock = new();
-	private readonly Dictionary<string, TestScopes> _scopesByTest = [];
 
-	/// <summary>Identifies the test that is running, also when there is none.</summary>
-	public static string CurrentTestId => TestContext.Current.Test?.UniqueID ?? NoTest;
+	// Not by unique ID: xUnit.net gives identical theory rows the same one, and they can run at the same time.
+	private readonly Dictionary<object, TestScopes> _scopesByTest = new(ReferenceEqualityComparer.Instance);
+
+	/// <summary>
+	/// Stands for the test that is running, also when there is none. For a test it is the <see cref="ITest"/> that
+	/// xUnit.net passes to the test lifecycle notifications as well.
+	/// </summary>
+	public static object CurrentTest => TestContext.Current.Test ?? NoTest;
 
 	/// <summary>
 	/// Takes ownership of <paramref name="scope"/> on behalf of the test that is running, if any.
 	/// </summary>
 	public void Track(AsyncServiceScope scope)
 	{
-		var testId = CurrentTestId;
+		var test = CurrentTest;
 		lock (_lock)
 		{
-			GetOrAddTest(testId).All.Add(scope);
+			GetOrAddTest(test).All.Add(scope);
 		}
 	}
 
@@ -31,11 +36,11 @@ internal sealed class TestScopeTracker
 	/// Returns the one scope that everything resolved for a test shares, creating it from
 	/// <paramref name="root"/> on first use. A test that runs again after its scopes were disposed gets a new one.
 	/// </summary>
-	public AsyncServiceScope GetOrCreateSharedScope(string testId, ServiceProvider root)
+	public AsyncServiceScope GetOrCreateSharedScope(object test, ServiceProvider root)
 	{
 		lock (_lock)
 		{
-			var scopes = GetOrAddTest(testId);
+			var scopes = GetOrAddTest(test);
 			if (scopes.Shared is not { } shared)
 			{
 				scopes.Shared = shared = root.CreateAsyncScope();
@@ -49,12 +54,12 @@ internal sealed class TestScopeTracker
 	/// Disposes the scopes of one test, newest first. Every scope is disposed even if another one fails.
 	/// Does nothing if they have been disposed already.
 	/// </summary>
-	public ValueTask DisposeTestScopesAsync(string testId)
+	public ValueTask DisposeTestScopesAsync(object test)
 	{
 		TestScopes? scopes;
 		lock (_lock)
 		{
-			if (!_scopesByTest.Remove(testId, out scopes))
+			if (!_scopesByTest.Remove(test, out scopes))
 			{
 				return default;
 			}
@@ -85,11 +90,11 @@ internal sealed class TestScopeTracker
 		}
 	}
 
-	private TestScopes GetOrAddTest(string testId)
+	private TestScopes GetOrAddTest(object test)
 	{
-		if (!_scopesByTest.TryGetValue(testId, out var scopes))
+		if (!_scopesByTest.TryGetValue(test, out var scopes))
 		{
-			_scopesByTest.Add(testId, scopes = new());
+			_scopesByTest.Add(test, scopes = new());
 		}
 		return scopes;
 	}

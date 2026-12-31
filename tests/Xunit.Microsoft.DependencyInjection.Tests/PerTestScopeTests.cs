@@ -182,7 +182,46 @@ public class PerTestScopeTests(ITestOutputHelper testOutputHelper)
         Assert.Throws<ObjectDisposedException>(() => bed.GetKeyed<DisposableService>(Key));
     }
 
-    /// <summary>Extensions that retry a test run it again under the same ID.</summary>
+    [Fact]
+    public async Task Switch_CanDependOnConfigurationAndIsReadOnce()
+    {
+        await using var fixture = new SwitchFromConfigurationFixture();
+        var bed = new ConfiguredBed(testOutputHelper, fixture);
+
+        Assert.NotNull(bed.First);
+        Assert.Same(bed.First, bed.Second);
+        Assert.NotSame(bed.First, fixture.GetService<DisposableService>());
+        Assert.Equal(1, fixture.TimesRead);
+    }
+
+    private sealed class SwitchFromConfigurationFixture : TestBedFixture
+    {
+        public int TimesRead { get; private set; }
+
+        protected override bool UsePerTestScope
+        {
+            get
+            {
+                TimesRead++;
+                return Configuration?["Marker"] == "from-appsettings";
+            }
+        }
+
+        protected override IEnumerable<TestAppSettings> GetTestAppSettings() => [new() { Filename = "appsettings.json" }];
+
+        protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+            => services.AddScoped<DisposableService>();
+    }
+
+    private sealed class ConfiguredBed(ITestOutputHelper testOutputHelper, SwitchFromConfigurationFixture fixture)
+        : TestBedWithDI<SwitchFromConfigurationFixture>(testOutputHelper, fixture)
+    {
+        [Inject] public DisposableService? First { get; private set; }
+
+        [Inject] public DisposableService? Second { get; private set; }
+    }
+
+    /// <summary>Extensions that retry a test create the test class again for each attempt.</summary>
     [Fact]
     public async Task SwitchOn_TestThatRunsAgainGetsANewScope()
     {

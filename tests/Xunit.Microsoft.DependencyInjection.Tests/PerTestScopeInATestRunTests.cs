@@ -248,12 +248,15 @@ public class PerTestScopeInATestRunTests
     {
         [Inject(Required = true)] private RecordedService Service { get; set; } = null!;
 
-        [Fact(Timeout = 50)]
+#pragma warning disable xUnit1069 // Ending the test after its timeout, while the run goes on, can add errors to the run.
+        // Long enough for the container to be built first, also on a busy machine.
+        [Fact(Timeout = 1000)]
         public async Task Test()
         {
             Service.Use("test");
-            await Task.Delay(Timeout.Infinite, TestContext.Current.CancellationToken);
+            await new TaskCompletionSource().Task;
         }
+#pragma warning restore xUnit1069
     }
 
     [Theory]
@@ -308,6 +311,57 @@ public class PerTestScopeInATestRunTests
     internal class ParallelRowsWithScope(ScopeOnFixture fixture) : ParallelRows<ScopeOnFixture>(fixture);
 
     internal class ParallelRowsWithScopeAndReplacedHook(ScopeOnHookFixture fixture) : ParallelRows<ScopeOnHookFixture>(fixture);
+
+    /// <summary>Identical rows are separate tests, but xUnit.net gives them the same unique ID.</summary>
+    [Theory]
+    [InlineData(typeof(IdenticalRowsWithScope))]
+    [InlineData(typeof(IdenticalRowsWithScopeAndReplacedHook))]
+    [InlineData(typeof(IdenticalRowsUsingGetScopedService))]
+    public async Task ParallelTestsWithTheSameId_DoNotReleaseEachOthersServices(Type testClass)
+    {
+        var run = await InnerTestRun.RunAsync(testClass, ParallelMode.All);
+
+        AssertPassed(run, count: 2);
+        Assert.Single(run.Results.Select(result => result.TestUniqueID).Distinct());
+        Assert.Equal("fixture disposed", run.Events[^1]);
+    }
+
+    internal abstract class IdenticalRows<TFixture>(TFixture fixture) : TestBedWithDI<TFixture>(fixture)
+        where TFixture : RecordingFixture
+    {
+        protected virtual RecordedService Resolve() => GetService<RecordedService>()!;
+
+#pragma warning disable xUnit1025 // The duplicate is the point.
+        [Theory]
+        [InlineData(1)]
+        [InlineData(1)]
+#pragma warning restore xUnit1025
+        public async Task Test(int row)
+        {
+            Assert.Equal(1, row);
+            var service = Resolve();
+
+            // One test ends as soon as both have their service. The other goes on until that one's was released.
+            var isSecond = await _fixture.BothTestsAreRunning.SignalAndWaitAsync();
+            Assert.True(service.TryClaim(), "The other test has the same service.");
+            if (isSecond)
+            {
+                Assert.True(SpinWait.SpinUntil(AnyServiceWasReleased, TimeSpan.FromSeconds(10)));
+                Assert.False(service.IsDisposed);
+            }
+        }
+    }
+
+    private static bool AnyServiceWasReleased() => InnerTestRun.Current.Events.Any(entry => entry.EndsWith("released"));
+
+    internal class IdenticalRowsWithScope(ScopeOnFixture fixture) : IdenticalRows<ScopeOnFixture>(fixture);
+
+    internal class IdenticalRowsWithScopeAndReplacedHook(ScopeOnHookFixture fixture) : IdenticalRows<ScopeOnHookFixture>(fixture);
+
+    internal class IdenticalRowsUsingGetScopedService(ScopeOffFixture fixture) : IdenticalRows<ScopeOffFixture>(fixture)
+    {
+        protected override RecordedService Resolve() => GetScopedService<RecordedService>()!;
+    }
 
     private static void AssertPassed(InnerTestRun run, int count)
     {

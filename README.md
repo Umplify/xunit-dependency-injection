@@ -200,7 +200,9 @@ protected override bool UsePerTestScope => true;
 
 Everything injected into one test sees the same scoped instances, and the next test gets new ones. Each row of a
 theory is a test of its own. The scope is disposed after the test class has been disposed, so the test class can
-still use its services for cleanup. A service that fails to dispose fails the test.
+still use its services for cleanup. A service that fails to dispose fails the test. If a test times out, xUnit.net
+abandons it while it is still running, and its scope is disposed at that point. If you construct a fixture yourself,
+its scopes are released when you dispose it.
 
 This is a preview: it may change in any 11.x release. It is planned to become the default in 12.0. See
 `PerTestScopeTests.cs` in the examples project.
@@ -681,9 +683,10 @@ example lives in `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationT
 
 To observe individual tests, prefer `INotifyTestLifecycle`. `TestBedFixture` uses `INotifyTestLifecycleAsync` itself
 to dispose the scopes behind `GetScopedService<T>()` and `UsePerTestScope`; a fixture that implements it again replaces
-that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixture>.DisposeAsync()`, still after each
-test. They last until the fixture is disposed only if that step does not run: the test class does not derive from
-`TestBed<TFixture>`, or its constructor or `InitializeAsync` throws.
+that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixture>.DisposeAsync()`: still after each
+test, but before the fixture's own `OnTestFinishedAsync` runs. They last until the fixture is disposed only if that
+step does not run, because the test class does not derive from `TestBed<TFixture>`, replaces `DisposeAsync` without
+calling it, or throws in its constructor or `InitializeAsync`.
 
 ### Other v4 additions worth knowing
 

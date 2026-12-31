@@ -97,7 +97,7 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 		// A test can create and dispose other test beds itself, and still needs its scopes afterwards.
 		var isTheTestClass = ReferenceEquals(context.TestClassInstance, this);
 		return isTheTestClass && context.Test is { } test && _fixture is TestBedFixture { TestFinishedHookIsReplaced: true } fixture
-			? fixture.ReleaseTestScopesAsync(test.UniqueID)
+			? fixture.ReleaseTestScopesAsync(test)
 			: default;
 	}
 

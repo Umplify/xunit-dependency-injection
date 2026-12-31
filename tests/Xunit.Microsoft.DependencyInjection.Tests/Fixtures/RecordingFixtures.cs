@@ -30,9 +30,30 @@ public sealed class RecordedService : IAsyncDisposable
     }
 }
 
+/// <summary>Lets two tests wait for each other.</summary>
+public sealed class Rendezvous
+{
+    private readonly TaskCompletionSource _bothArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _arrived;
+
+    /// <summary>Returns <see langword="true"/> to the second one to arrive.</summary>
+    public async Task<bool> SignalAndWaitAsync()
+    {
+        var isSecond = Interlocked.Increment(ref _arrived) == 2;
+        if (isSecond)
+        {
+            _bothArrived.SetResult();
+        }
+        await _bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        return isSecond;
+    }
+}
+
 /// <summary>For use in an <see cref="InnerTestRun"/>.</summary>
 public abstract class RecordingFixture : TestBedFixture
 {
+    public Rendezvous BothTestsAreRunning { get; } = new();
+
     protected override void AddServices(IServiceCollection services, IConfiguration configuration)
         => services
             .AddScoped<RecordedService>()
