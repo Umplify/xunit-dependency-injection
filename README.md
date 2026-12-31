@@ -367,8 +367,8 @@ attributes, and you cannot select a single row. Once it has run, each row has it
   in a row can therefore be disposed twice.
 
 `Skip`, `Timeout`, `TestDisplayName` and the other properties of xUnit.net's data attributes work as usual. The method is
-called even if `Skip` is set on the attribute; set it on `[Theory]` to avoid that. See `ServiceDataTests.cs` in the
-examples project.
+called even if `Skip` is set on the attribute; set it on `[Theory]` to avoid that. It is also called for explicit theories
+that do not run. See `ServiceDataTests.cs` in the examples project.
 
 <a id="constructor-dependency-injection"></a>
 

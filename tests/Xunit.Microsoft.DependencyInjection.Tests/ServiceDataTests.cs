@@ -127,7 +127,7 @@ public class ServiceDataTests
     {
         var row = Assert.Single(await ReadAsync(typeof(ParameterKinds), nameof(ParameterKinds.Rows)));
 
-        Assert.Equal([true, true, true, true, true, true, true], row);
+        Assert.Equal([true, true, true, true, true, true, true, true], row);
     }
 
     internal class ParameterKinds : HasATheory, IClassFixture<ServicesFixture>
@@ -139,7 +139,8 @@ public class ServiceDataTests
             [FromKeyedServices("other")] IGreeter keyed,
             [FromKeyedService("first")] IGreeter keyedToo,
             UnregisteredService? optional = null,
-            int number = 7)
+            int number = 7,
+            DayOfWeek? day = DayOfWeek.Friday)
             =>
             [[
                 fixture.GetService<IGreeter>() == all.Single(),
@@ -148,6 +149,7 @@ public class ServiceDataTests
                 keyedToo is Greeter,
                 optional is null,
                 number == 7,
+                day == DayOfWeek.Friday,
                 TestContext.Current.TestClass is not null,
             ]];
     }

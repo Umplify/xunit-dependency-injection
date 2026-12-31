@@ -135,7 +135,7 @@ internal sealed class DataMethod
 		foreach (var index in remaining)
 		{
 			var parameter = parameters[index];
-			var defaultValue = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+			var defaultValue = GetDefaultValue(parameter);
 			if (registrations is not null && InjectedParameter.IsRegistered(registrations, parameter))
 			{
 				values[index] = InjectedParameter.Resolve(
@@ -156,6 +156,15 @@ internal sealed class DataMethod
 				$"The {_name} has parameters without a value: " +
 				$"{string.Join(", ", missing.Select(parameter => $"{parameter.ParameterType.Name} {parameter.Name}"))}. " +
 				InjectedParameter.Explain(_testClass.Class, missing, fixture, reasonForNoFixture));
+	}
+
+	private static object? GetDefaultValue(ParameterInfo parameter)
+	{
+		var value = parameter.HasDefaultValue ? parameter.DefaultValue : null;
+		// For a nullable enum, reflection returns the number behind the value, which Invoke does not accept.
+		return value is not null && Nullable.GetUnderlyingType(parameter.ParameterType) is { IsEnum: true } enumType
+			? Enum.ToObject(enumType, value)
+			: value;
 	}
 
 	/// <summary>Waits for a task, if <paramref name="result"/> is one, and returns what it returned.</summary>
