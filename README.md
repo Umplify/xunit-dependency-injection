@@ -116,7 +116,6 @@ has the rules: what each parameter gets, which fixture supplies it, and the limi
 
 ## Contents
 
-- [Comparison with Xunit.DependencyInjection](#comparison-with-xunitdependencyinjection)
 - Guides: [property injection](#property-injection), [fixtures](#fixtures), [configuration and user secrets](#configuration-and-user-secrets),
   [a scope for each test](#a-scope-for-each-test), [theory data from services](#theory-data-from-services),
   [generic host](#testing-an-application-built-on-the-generic-host), [ASP.NET Core](#testing-an-aspnet-core-application),
@@ -126,43 +125,6 @@ has the rules: what each parameter gets, which fixture supplies it, and the limi
   [to 12.0](#migrating-to-120)
 - Reference: [versions](#versions), [troubleshooting](#troubleshooting), [more documentation](#more-documentation)
 - [Appendix: older APIs](#appendix-older-apis)
-
-## Comparison with Xunit.DependencyInjection
-
-[Xunit.DependencyInjection](https://github.com/pengweiqhca/Xunit.DependencyInjection) by pengweiqhca solves the same
-problem in another way.
-
-| | Xunit.Microsoft.DependencyInjection (this library) | Xunit.DependencyInjection |
-| --- | --- | --- |
-| Test framework | Keeps the one of xUnit.net | Replaces it with its own. This can be turned off for a project |
-| Where services are registered | In a fixture class that the test class, its collection or the assembly names | In a `Startup` class, found by convention: nested in the test class, by namespace, or the default one of the project. `[Startup]` names one explicitly |
-| Container | One for each test class. With constructor injection, a collection or the assembly can share one | One for each `Startup` class, shared by the test classes that use it. `[Startup(..., Shared = false)]` gives a test class its own |
-| Scope for each test | Yes | Yes |
-| Constructor injection into test classes | Preview, has to be turned on | Yes. It is the main feature |
-| Other injection | `[Inject]` properties | `required` properties, parameters of test methods, constructors of fixtures |
-| Asynchronous setup | `InitializeAsyncCore()` of the fixture. It runs before the container is built, so registrations can use its results | An `IHostedService`, which starts after the container is built |
-| Configuration files | The fixture lists them | You add them to the host in `Startup` |
-| User secrets | A method of the fixture to override, `AddUserSecrets` | No API of its own. You add them to the host in `Startup` |
-| Theory data from services | `[ServiceData]` | `[MethodData]` |
-| Logs in the test output | Built in | Package `Xunit.DependencyInjection.Logging` |
-| Analyzers | Report `[Inject]` where it has no effect | Report mistakes in the `Startup` class |
-| Generic host | Optional, with `TestBedHostFixture` | Always. Every container belongs to a host |
-| ASP.NET Core | A fixture in a separate package, on `TestServer` | `TestServer` in `Startup`. A separate package for minimal APIs, on `TestServer` or Kestrel with a Unix socket |
-| Frameworks | .NET 10 and .NET 11 | .NET 8 and later, .NET Framework 4.7.2 |
-
-_Checked on 2026-12-31 against the README and the source of Xunit.DependencyInjection 12.0.1, and version 10.1.0 of its
-package for minimal APIs. The column for this library describes version 12.0._
-
-**What the other library does better.** Its constructor injection is stable, and test classes need neither a base class nor
-a fixture. Services can also be injected into test methods and fixtures. It runs on more frameworks, and has a project
-template and packages for FsCheck, xRetry and Xunit.StaFact.
-
-**Why there is no `Startup` class here.** That is deliberate. The fixture is the single place for services, configuration,
-secrets, logging and asynchronous setup, and the code always names it. You can see where the services of a test come from,
-and nothing depends on names or namespaces. The price is some repetition, because test classes have to name their
-fixture. Also, a container for each test class isolates the classes, but it is built, and the fixture initialized, once
-for each of them. [Sharing expensive setup](https://github.com/Umplify/xunit-dependency-injection/blob/main/FIXTURES.md#sharing-setup-between-test-classes)
-takes a collection or assembly fixture.
 
 ## Property injection
 

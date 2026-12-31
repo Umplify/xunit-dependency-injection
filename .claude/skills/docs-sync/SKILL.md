@@ -13,7 +13,7 @@ documentation quietly wrong for NuGet consumers.
 
 | File | Covers |
 |------|--------|
-| `README.md` | Installation, quick start, a short guide to each feature, the comparison with Xunit.DependencyInjection, versions, troubleshooting. Also the readme of the main package on nuget.org |
+| `README.md` | Installation, quick start, a short guide to each feature, versions, troubleshooting. Also the readme of the main package on nuget.org |
 | `FIXTURES.md` | Members of a fixture to override, async setup, cleanup, sharing setup, validation, logging |
 | `CONSTRUCTOR_INJECTION.md` | The rules of constructor injection into test classes, and creating objects with `ActivatorUtilities` |
 | `HOST_FIXTURES.md` | `TestBedHostFixture` and `TestBedWebApplicationFixture<TProgram>` |
