@@ -51,6 +51,68 @@ public class HostFixtureLifetimeTests
         Assert.Throws<ObjectDisposedException>(() => fixture.Host);
     }
 
+    /// <summary>For example in a UI test, whose only thread is blocked while the fixture is being disposed.</summary>
+    [Fact]
+    public async Task Dispose_DoesNotNeedTheThreadOfTheCaller()
+    {
+        var fixture = await ConfigurableHostFixture.StartAsync(services => services
+            .AddHostedService(_ => new DelegateBackgroundService(token => Task.Delay(Timeout.Infinite, token))));
+        var disposed = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new BlockedContext());
+            fixture.Dispose();
+            disposed.SetResult();
+        })
+        { IsBackground = true };
+
+        thread.Start();
+
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task HostDisposedByATest_DoesNotFailTheFixture()
+    {
+        var fixture = await ConfigurableHostFixture.StartAsync();
+
+        fixture.Host.Dispose();
+        await fixture.DisposeAsync();
+
+        Assert.Contains("DisposeAsyncCore", fixture.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostAfterItWasReleased_SaysThatTheFixtureIsDisposed(bool synchronously)
+    {
+        var fixture = new UsesTheHostAfterwardsFixture();
+        await fixture.InitializeAsync();
+
+        if (synchronously)
+        {
+            ((IDisposable)fixture).Dispose();
+        }
+        else
+        {
+            await fixture.DisposeAsync();
+        }
+
+        Assert.IsType<ObjectDisposedException>(fixture.Error);
+    }
+
+    [Fact]
+    public async Task InitializationAfterDisposal_FailsBeforeItCreatesAnything()
+    {
+        var fixture = new ConfigurableHostFixture();
+        await fixture.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => fixture.InitializeAsync().AsTask());
+
+        Assert.DoesNotContain("InitializeAsyncCore", fixture.Events);
+    }
+
     [Fact]
     public async Task DisposeAsync_CalledTwice_StopsOnce()
     {
@@ -234,6 +296,25 @@ public class HostFixtureLifetimeTests
 
         Assert.Same(host, fixture.Host);
         Assert.False(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
+    }
+
+    /// <summary>Runs nothing that is posted to it.</summary>
+    private sealed class BlockedContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    private sealed class UsesTheHostAfterwardsFixture : TestBedHostFixture
+    {
+        public Exception? Error { get; private set; }
+
+        protected override void AddServices(IServiceCollection services, IConfiguration configuration) { }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            Error ??= Record.Exception(() => Host);
+        }
     }
 
     private sealed class NeverStops(ManualResetEventSlim? blockUntil) : IHostedService

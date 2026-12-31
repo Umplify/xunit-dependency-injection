@@ -715,7 +715,7 @@ what is checked.
 **Differences from the application.** They keep a test independent of the machine it runs on:
 
 - `DOTNET_ENVIRONMENT`, `DOTNET_CONTENTROOT` and `DOTNET_APPLICATIONNAME` have no effect. To follow the machine, return
-  `Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")` from `EnvironmentName`.
+  `Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? base.EnvironmentName` from `EnvironmentName`.
 - User secrets are not loaded unless you override `AddUserSecrets`.
 - Logs go to the output of the running test only, not to the console, the debugger or the Windows event log. A
   background loop of a hosted service belongs to no test, so its logs are not shown. Add a provider in `ConfigureHost`

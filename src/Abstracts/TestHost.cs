@@ -26,22 +26,54 @@ internal static class TestHost
 	}
 
 	/// <summary>
-	/// Stops the hosted services. Does nothing if a test has stopped the host already.
+	/// Stops the hosted services. Does nothing if a test has stopped or disposed the host already.
 	/// </summary>
+	/// <remarks>
+	/// Also reports the exceptions that ended a <see cref="BackgroundService"/>. From version 11 the host does this itself,
+	/// before that it only logs them, and no test is running at that point whose output could show them.
+	/// </remarks>
 	/// <exception cref="TimeoutException">A hosted service ignores that its time to stop is over.</exception>
 	public static async ValueTask StopAsync(IHost host, Type fixture)
 	{
-		if (host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.IsCancellationRequested)
+		if (IsStoppedOrDisposed(host))
 		{
 			return;
 		}
-		await Cleanup.RunAllAsync([() => StopInTimeAsync(host, fixture), () => ReportBackgroundFailuresAsync(host)]);
+		var options = host.Services.GetRequiredService<IOptions<HostOptions>>().Value;
+		List<Exception> failures = [];
+		try
+		{
+			await StopInTimeAsync(host, options.ShutdownTimeout, fixture);
+		}
+		catch (Exception exception)
+		{
+			failures.AddRange(exception is AggregateException several ? several.InnerExceptions : [exception]);
+		}
+		if (options.BackgroundServiceExceptionBehavior == BackgroundServiceExceptionBehavior.StopHost)
+		{
+			failures.AddRange(host.Services.GetServices<IHostedService>().OfType<BackgroundService>()
+				.Where(service => service.ExecuteTask is { IsFaulted: true })
+				.SelectMany(service => service.ExecuteTask!.Exception!.InnerExceptions)
+				.Except(failures).ToArray());
+		}
+		await Cleanup.RunAllAsync(failures.Select(failure => (Func<ValueTask>)(() => ValueTask.FromException(failure))));
 	}
 
-	private static async ValueTask StopInTimeAsync(IHost host, Type fixture)
+	private static bool IsStoppedOrDisposed(IHost host)
 	{
-		var timeout = host.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout;
-		// Not on this thread: a hosted service can block it, and the caller may be waiting synchronously.
+		try
+		{
+			return host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.IsCancellationRequested;
+		}
+		catch (ObjectDisposedException)
+		{
+			return true;
+		}
+	}
+
+	private static async Task StopInTimeAsync(IHost host, TimeSpan timeout, Type fixture)
+	{
+		// Not on this thread, because a hosted service can block it.
 		var stopping = Task.Run(() => host.StopAsync());
 		try
 		{
@@ -54,25 +86,6 @@ internal static class TestHost
 				$"The host of {fixture.Name} did not stop. A hosted service is still stopping {GracePeriod.TotalSeconds} seconds after " +
 				$"{nameof(HostOptions)}.{nameof(HostOptions.ShutdownTimeout)} ({timeout}) has expired. Its StopAsync must observe the cancellation token.");
 		}
-	}
-
-	/// <summary>
-	/// Reports the exceptions that ended a <see cref="BackgroundService"/>. Up to .NET 10 the host only logs them, and
-	/// no test is running at that point whose output could show them.
-	/// </summary>
-	private static ValueTask ReportBackgroundFailuresAsync(IHost host)
-	{
-#if !NET11_0_OR_GREATER
-		if (host.Services.GetRequiredService<IOptions<HostOptions>>().Value.BackgroundServiceExceptionBehavior
-			== BackgroundServiceExceptionBehavior.StopHost)
-		{
-			return Cleanup.RunAllAsync(host.Services.GetServices<IHostedService>().OfType<BackgroundService>()
-				.Select(service => service.ExecuteTask)
-				.Where(task => task is { IsFaulted: true })
-				.Select(task => (Func<ValueTask>)(() => new(task!))));
-		}
-#endif
-		return default;
 	}
 
 	private sealed class NoLifetime : IHostLifetime

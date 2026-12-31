@@ -150,6 +150,26 @@ public class HostFixtureConfigurationTests
         Assert.Single(JsonSources(fixture), source => source.Path == "secrets.json");
     }
 
+    /// <summary>For example to find out in which vault the secrets are.</summary>
+    [Fact]
+    public async Task UserSecrets_CanDependOnTheSourcesBeforeThem()
+    {
+        IConfigurationRoot? earlier = null;
+        var fixture = new ConfigurableHostFixture
+        {
+            Files = [new() { Filename = "extra.json" }],
+            Secrets = secrets => earlier = secrets.AddInMemoryCollection([new("Marker2", "from-secret")]).Build(),
+        };
+        fixture.ConfigurationBuilder.AddInMemoryCollection([new("Builder", "from-builder")]);
+
+        await using var _ = await fixture.StartAsync();
+
+        Assert.Equal("from-extra", earlier!["Marker"]);
+        Assert.Equal("from-builder", earlier["Builder"]);
+        Assert.Equal("from-secret", fixture.Configuration!["Marker2"]);
+        Assert.Single(JsonSources(fixture), source => source.Path == "extra.json");
+    }
+
     private static IEnumerable<JsonConfigurationSource> JsonSources(TestBedFixture fixture)
         => Assert.IsType<ConfigurationManager>(fixture.Configuration).Sources.OfType<JsonConfigurationSource>();
 

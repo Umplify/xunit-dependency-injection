@@ -39,6 +39,7 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 public abstract class TestBedHostFixture : TestBedFixture
 {
 	private IHost? _host;
+	private bool _hostIsReleased;
 
 	/// <summary>
 	/// Initializes the fixture. The host is built later, by <see cref="InitializeAsync"/>.
@@ -56,7 +57,7 @@ public abstract class TestBedHostFixture : TestBedFixture
 		get
 		{
 			GetServiceProvider();
-			return _host!;
+			return _host ?? throw new ObjectDisposedException(GetType().FullName);
 		}
 	}
 
@@ -95,8 +96,10 @@ public abstract class TestBedHostFixture : TestBedFixture
 	/// <exception cref="InvalidOperationException">
 	/// The fixture has been initialized already, or <see cref="ConfigureHost"/> has replaced the container.
 	/// </exception>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
 	public override async ValueTask InitializeAsync()
 	{
+		ObjectDisposedException.ThrowIf(_hostIsReleased, this);
 		if (_host is not null)
 		{
 			throw new InvalidOperationException($"{GetType().Name} has been initialized already.");
@@ -126,6 +129,7 @@ public abstract class TestBedHostFixture : TestBedFixture
 	internal override ServiceProvider BuildServiceProvider(ITestOutputHelper testOutputHelper)
 		=> _host switch
 		{
+			null when _hostIsReleased => throw new ObjectDisposedException(GetType().FullName),
 			null => throw new InvalidOperationException(
 				$"The host of {GetType().Name} is not running. {nameof(InitializeAsync)} builds and starts it, after " +
 				$"{nameof(InitializeAsyncCore)}. xUnit.net calls that method for the fixtures it creates; for others, call it yourself. " +
@@ -139,10 +143,12 @@ public abstract class TestBedHostFixture : TestBedFixture
 	internal override ValueTask StopAsync()
 		=> _host is null ? default : TestHost.StopAsync(_host, GetType());
 
+	// Not on this thread, which may be the only one of a synchronization context that the steps would return to.
+	internal override void Stop() => Task.Run(() => StopAsync().AsTask()).GetAwaiter().GetResult();
+
 	internal override async ValueTask DisposeServiceProviderAsync()
 	{
-		var host = _host;
-		_host = null;
+		var host = ReleaseHost();
 		// The host disposes the container too, which has no effect the second time.
 		await Cleanup.RunAllAsync([() => DisposeAsync(host), base.DisposeServiceProviderAsync]);
 
@@ -159,9 +165,16 @@ public abstract class TestBedHostFixture : TestBedFixture
 
 	internal override void DisposeServiceProvider()
 	{
+		var host = ReleaseHost();
+		Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider]);
+	}
+
+	private IHost? ReleaseHost()
+	{
 		var host = _host;
 		_host = null;
-		Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider]);
+		_hostIsReleased = true;
+		return host;
 	}
 
 	private IHost BuildHost()
@@ -177,7 +190,7 @@ public abstract class TestBedHostFixture : TestBedFixture
 				ApplicationName = (Assembly.GetEntryAssembly() ?? GetType().Assembly).GetName().Name,
 				Configuration = configuration,
 				ContentRootPath = AppContext.BaseDirectory,
-				EnvironmentName = EnvironmentName,
+				EnvironmentName = EnvironmentName ?? throw new InvalidOperationException($"{GetType().Name}.{nameof(EnvironmentName)} is null."),
 			});
 			TestHost.Isolate(builder.Services);
 			AddFixtureSources(configuration);
@@ -211,6 +224,11 @@ public abstract class TestBedHostFixture : TestBedFixture
 			sources.Remove(secrets);
 		}
 
+		foreach (var source in ConfigurationBuilder.Sources.Reverse())
+		{
+			sources.Insert(0, WithDefaultsOf(ConfigurationBuilder, source));
+		}
+
 		// The last default source: the variables without a prefix.
 		var next = sources.IndexOf(sources.OfType<EnvironmentVariablesConfigurationSource>().Last());
 		foreach (var file in Collect(AddTestAppSettings).Cast<JsonConfigurationSource>())
@@ -230,16 +248,18 @@ public abstract class TestBedHostFixture : TestBedFixture
 		{
 			sources.Insert(next++, source);
 		}
-		foreach (var source in ConfigurationBuilder.Sources.Reverse())
-		{
-			sources.Insert(0, WithDefaultsOf(ConfigurationBuilder, source));
-		}
 
-		IEnumerable<IConfigurationSource> Collect(Action<IConfigurationBuilder> add)
+		List<IConfigurationSource> Collect(Action<IConfigurationBuilder> add)
 		{
 			var builder = new ConfigurationBuilder().SetFileProvider(configuration.GetFileProvider());
+			// An override can read the settings so far, for example to find out where the secrets are.
+			IConfigurationSource[] earlier = [.. sources.Take(next)];
+			foreach (var source in earlier)
+			{
+				builder.Add(source);
+			}
 			add(builder);
-			return builder.Sources.Select(source => WithDefaultsOf(builder, source));
+			return [.. builder.Sources.Except(earlier).Select(source => WithDefaultsOf(builder, source))];
 		}
 	}
 

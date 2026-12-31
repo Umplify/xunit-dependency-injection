@@ -254,6 +254,9 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	internal virtual ValueTask StopAsync() => default;
 
+	/// <summary>Synchronous counterpart of <see cref="StopAsync"/>.</summary>
+	internal virtual void Stop() { }
+
 	/// <summary>Disposes the container, and with it what owns the container.</summary>
 	internal virtual async ValueTask DisposeServiceProviderAsync()
 	{
@@ -485,7 +488,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			if (disposing)
 			{
 				// TODO: dispose managed state (managed objects)
-				Cleanup.RunAll([() => StopAsync().AsTask().GetAwaiter().GetResult(), _testScopes.DisposeAll, DisposeServiceProvider]);
+				Cleanup.RunAll([Stop, _testScopes.DisposeAll, DisposeServiceProvider]);
 				_services.Clear();
 			}
 
