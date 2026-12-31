@@ -5,17 +5,18 @@ This document provides comprehensive examples demonstrating all the ways to use 
 ## Table of Contents
 
 1. [Basic Setup](#basic-setup)
-2. [Traditional Fixture-Based Approach](#traditional-fixture-based-approach)
-3. [Property Injection (Recommended)](#property-injection-recommended)
-4. [Keyed Services](#keyed-services)
-5. [Factory Pattern (Experimental)](#factory-pattern-experimental)
-6. [Configuration and User Secrets](#configuration-and-user-secrets)
-7. [Advanced Dependency Injection Patterns](#advanced-dependency-injection-patterns)
-8. [Service Lifetimes](#service-lifetimes)
-9. [Test Ordering](#test-ordering)
-10. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
-11. [xUnit.net v4 Features](#xunitnet-v4-features)
-12. [Logging to Test Output](#logging-to-test-output)
+2. [Constructor Injection (Preview)](#constructor-injection-preview)
+3. [Traditional Fixture-Based Approach](#traditional-fixture-based-approach)
+4. [Property Injection (Recommended)](#property-injection-recommended)
+5. [Keyed Services](#keyed-services)
+6. [Factory Pattern (Experimental)](#factory-pattern-experimental)
+7. [Configuration and User Secrets](#configuration-and-user-secrets)
+8. [Advanced Dependency Injection Patterns](#advanced-dependency-injection-patterns)
+9. [Service Lifetimes](#service-lifetimes)
+10. [Test Ordering](#test-ordering)
+11. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
+12. [xUnit.net v4 Features](#xunitnet-v4-features)
+13. [Logging to Test Output](#logging-to-test-output)
 
 ## Basic Setup
 
@@ -104,6 +105,107 @@ public class Calculator : ICalculator
 public class Options
 {
     public int Rate { get; set; }
+}
+```
+
+## Constructor Injection (Preview)
+
+**New in version 11.1+**: A test class can take services as constructor parameters. This is a preview and may change in
+any 11.x release. [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#constructor-injection-into-test-classes-preview)
+has the exact rules.
+
+### Turning It On
+
+One attribute turns it on for the whole test project (see `ConstructorInjectionSetup.cs`):
+
+```csharp
+using Xunit;
+using Xunit.Microsoft.DependencyInjection.Attributes;
+
+#pragma warning disable XUDI0002 // Constructor injection is a preview, so turning it on takes this one suppression.
+[assembly: EnableConstructorInjection]
+#pragma warning restore XUDI0002
+
+// Optional: supplies every test class that has no fixture of its own.
+[assembly: AssemblyFixture(typeof(TestProjectFixture))]
+```
+
+### From an Assembly Fixture
+
+The test class needs no base class and no fixture (see `ConstructorInjectionTests.cs`):
+
+```csharp
+public class ConstructorInjectionTests(
+    ICalculator calculator,
+    IOptions<Options> options,
+    [FromKeyedServices("Porsche")] ICarMaker porsche,
+    ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(10, 20)]
+    public async Task CalculatorIsInjected(int x, int y)
+    {
+        var result = await calculator.AddAsync(x, y);
+
+        output.WriteLine($"({x} + {y}) * {options.Value.Rate} = {result}");
+        Assert.Equal(options.Value.Rate * (x + y), result);
+    }
+
+    [Fact]
+    public void KeyedServiceIsInjected() => Assert.Equal("Porsche", porsche.Manufacturer);
+}
+```
+
+### From a Class Fixture
+
+A class fixture takes the place of the assembly fixture. Scoped services belong to one test, here to one row of the
+theory (see `ConstructorInjectionClassFixtureTests.cs`, which also shows a class derived from `TestBedWithDI`):
+
+```csharp
+[TestClass(DisableParallelization = true)] // Only because the rows look at each other's service
+public class ConstructorInjectionClassFixtureTests(ScopedLifetimeFixture fixture, DisposableScopedService service)
+    : IClassFixture<ScopedLifetimeFixture>, IDisposable
+{
+    [Theory]
+    [InlineData("one test")]
+    [InlineData("another test")]
+    public void EachTestHasItsOwnService(string test)
+    {
+        Assert.False(service.IsDisposed, $"The service of {test} is disposed.");
+
+        // The service of the test before was disposed when that test finished.
+        Assert.NotSame(fixture.ServiceOfEarlierTest, service);
+        Assert.True(fixture.ServiceOfEarlierTest is null or { IsDisposed: true });
+        fixture.ServiceOfEarlierTest = service;
+    }
+
+    // The scope outlives the test class instance, so cleanup can still use the service.
+    public void Dispose() => service.Query();
+}
+```
+
+### From a Collection Fixture
+
+The classes of the collection share the singletons of its fixture (see `ConstructorInjectionCollectionFixtureTests.cs`):
+
+```csharp
+[CollectionDefinition(Name)]
+public class ConstructorInjectionCollection : ICollectionFixture<TestProjectFixture>
+{
+    public const string Name = "Constructor injection";
+}
+
+[Collection(ConstructorInjectionCollection.Name)]
+public class ConstructorInjectionCollectionFixtureTests(ISingletonService singleton, IScopedService scoped, TestProjectFixture fixture)
+{
+    [Fact]
+    public void SingletonIsSharedByTheCollection()
+        => Assert.Same(fixture.GetService<ISingletonService>(), singleton);
+
+    [Fact]
+    public void ScopedServiceIsNotShared()
+        => Assert.NotSame(fixture.GetService<IScopedService>(), scoped);
 }
 ```
 
@@ -398,8 +500,7 @@ public class Toyota : ICarMaker
 
 `TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
 fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes: constructor injection into test classes is not available and is planned in
-[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
+does not create test classes. For those, use [constructor injection](#constructor-injection-preview).
 
 ### Factory Fixture Setup
 

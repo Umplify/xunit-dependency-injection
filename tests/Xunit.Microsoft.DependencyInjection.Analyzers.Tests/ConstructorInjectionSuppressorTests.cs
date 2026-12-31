@@ -8,16 +8,10 @@ namespace Xunit.Microsoft.DependencyInjection.Analyzers.Tests;
 /// </summary>
 public class ConstructorInjectionSuppressorTests
 {
-    /// <summary>Stands in for the attribute that #365 adds. Remove it when the library has the real one.</summary>
-    private const string SwitchAttribute = """
-        namespace Xunit.Microsoft.DependencyInjection.Attributes
-        {
-            [System.AttributeUsage(System.AttributeTargets.Assembly)]
-            public sealed class EnableConstructorInjectionAttribute : System.Attribute;
-        }
+    private const string TurnedOn = """
+        #pragma warning disable XUDI0002 // The attribute is experimental.
+        [assembly: Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjection]
         """;
-
-    private const string TurnedOn = "[assembly: Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjection]";
 
     private const string TestClass = """
         [assembly: Xunit.AssemblyFixture(typeof(AppFixture))]
@@ -30,21 +24,21 @@ public class ConstructorInjectionSuppressorTests
 
     [Fact]
     public Task WhenConstructorInjectionIsOn_InjectedParameterIsSuppressed()
-        => VerifyAsync([SwitchAttribute, TurnedOn, TestClass], Warning(0).WithIsSuppressed(true));
+        => VerifyAsync([TurnedOn, TestClass], Warning(0).WithIsSuppressed(true));
+
+    /// <summary>The feature is a preview, and the compiler makes every user acknowledge that.</summary>
+    [Fact]
+    public Task WhenThePreviewIsNotAcknowledged_TheCompilerReportsAnError() => VerifyAsync(
+        ["[assembly: {|#0:Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjection|}]"],
+        DiagnosticResult.CompilerError("XUDI0002").WithLocation(0));
 
     [Fact]
     public Task WhenTheAssemblyDoesNotTurnItOn_TheWarningStays()
-        => VerifyAsync([SwitchAttribute, TestClass], Warning(0).WithIsSuppressed(false));
-
-    /// <summary>The state of the library before #365.</summary>
-    [Fact]
-    public Task WhenTheAttributeDoesNotExist_TheWarningStays()
         => VerifyAsync([TestClass], Warning(0).WithIsSuppressed(false));
 
     [Fact]
     public Task WhenAnUnrelatedAssemblyAttributeHasTheSameName_TheWarningStays() => VerifyAsync(
         [
-            SwitchAttribute,
             """
             [assembly: Other.EnableConstructorInjection]
             namespace Other { public class EnableConstructorInjectionAttribute : Attribute; }
@@ -57,7 +51,6 @@ public class ConstructorInjectionSuppressorTests
     [Fact]
     public Task UndeclaredFixture_KeepsTheWarning() => VerifyAsync(
         [
-            SwitchAttribute,
             TurnedOn,
             """
             public class DerivedFixture : AppFixture;
@@ -73,10 +66,35 @@ public class ConstructorInjectionSuppressorTests
         Warning(2).WithIsSuppressed(false),
         Warning(3).WithIsSuppressed(true));
 
+    /// <summary>
+    /// These are mistakes as well, and the test fails. But nothing tells such a fixture from a service, and a collection
+    /// or an extension of xUnit.net can give the class a fixture that is not visible here. A warning on correct code would
+    /// break builds that treat warnings as errors.
+    /// </summary>
+    [Fact]
+    public Task MistakesThatCannotBeRecognizedReliably_AreSuppressedToo() => VerifyAsync(
+        [
+            TurnedOn,
+            """
+            public class PlainFixture;
+
+            public class TakesAnUndeclaredPlainFixture(PlainFixture {|#0:fixture|}) : Xunit.IClassFixture<AppFixture>
+            {
+                [Xunit.Fact] public void Test() { _ = fixture; }
+            }
+
+            public class HasNoFixture(IService {|#1:service|})
+            {
+                [Xunit.Fact] public void Test() { _ = service; }
+            }
+            """,
+        ],
+        Warning(0).WithIsSuppressed(true),
+        Warning(1).WithIsSuppressed(true));
+
     [Fact]
     public Task OrdinaryConstructorWithAttributedParameter_IsSuppressed() => VerifyAsync(
         [
-            SwitchAttribute,
             TurnedOn,
             """
             public class TestClass

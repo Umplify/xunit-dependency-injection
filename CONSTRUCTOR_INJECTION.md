@@ -1,17 +1,135 @@
 <a id="constructor-dependency-injection"></a>
 
-# Property injection and factory-created services
+# Constructor injection, property injection and factory-created services
 
-This document describes property injection into test classes and the factory fixture that creates service objects. Both are fully backward compatible with the existing fixture-based approach.
-
-Constructor injection into test classes is not available. It is planned in [#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
+This document describes constructor and property injection into test classes, and the factory fixture that creates service objects. All are fully backward compatible with the existing fixture-based approach.
 
 ## Overview
 
-The framework now supports two approaches for dependency injection:
+The framework supports three approaches for dependency injection into test classes:
 
-1. **Traditional Fixture-Based Approach** (existing) - Access services via `_fixture.GetService<T>(_testOutputHelper)`
+1. **Constructor Injection** (preview, 11.1+) - Take services as constructor parameters of the test class
 2. **Property Injection** - Set `[Inject]` properties on the test class while it is being constructed
+3. **Traditional Fixture-Based Approach** (existing) - Access services via `_fixture.GetService<T>(_testOutputHelper)`
+
+## Constructor injection into test classes (preview)
+
+### Turning it on
+
+Add the attribute once to each test project. It is marked as experimental, so the compiler asks you to acknowledge the
+preview by suppressing `XUDI0002`:
+
+```csharp
+using Xunit;
+using Xunit.Microsoft.DependencyInjection.Attributes;
+
+#pragma warning disable XUDI0002 // Constructor injection is a preview, so turning it on takes this one suppression.
+[assembly: EnableConstructorInjection]
+#pragma warning restore XUDI0002
+
+// Optional: supplies every test class that has no fixture of its own.
+[assembly: AssemblyFixture(typeof(TestProjectFixture))]
+```
+
+If a folder contains only test projects, its `Directory.Build.props` can add the attribute to all of them instead:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);XUDI0002</NoWarn>
+</PropertyGroup>
+<ItemGroup>
+  <AssemblyAttribute Include="Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjectionAttribute" />
+</ItemGroup>
+```
+
+### Basic Usage
+
+```csharp
+public class ConstructorInjectionTests(
+    ICalculator calculator,
+    IOptions<Options> options,
+    [FromKeyedServices("Porsche")] ICarMaker porsche,
+    ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(10, 20)]
+    public async Task CalculatorIsInjected(int x, int y)
+    {
+        var result = await calculator.AddAsync(x, y);
+
+        output.WriteLine($"({x} + {y}) * {options.Value.Rate} = {result}");
+        Assert.Equal(options.Value.Rate * (x + y), result);
+    }
+
+    [Fact]
+    public void KeyedServiceIsInjected() => Assert.Equal("Porsche", porsche.Manufacturer);
+}
+```
+
+### What a parameter gets
+
+| Parameter | Value |
+| --------- | ----- |
+| A fixture, `ITestOutputHelper` or `ITestContextAccessor` | Supplied by xUnit.net, as always |
+| A registered service, including `IEnumerable<T>`, `ILogger<T>` and `IOptions<T>` | The service, from the scope of the test |
+| With `[FromKeyedServices(key)]`, or `[FromKeyedService("key")]` of this library | The keyed service, from the scope of the test |
+| `IServiceProvider` | The scope of the test |
+| Not registered, with a default value | The default. `IEnumerable<T>` always gets a value, which is empty if nothing is registered |
+| Not registered, without a default value, even if it is nullable | The test fails with a message that names the parameter and the fixture |
+
+A service that is registered but cannot be created fails the test, also if the parameter has a default value.
+
+### Which fixture supplies the services
+
+All parameters of a test class come from one fixture derived from `TestBedFixture`. The first rule that matches decides:
+
+1. The `TFixture` of a test class that derives from `TestBed<TFixture>` or `TestBedWithDI<TFixture>`. If the constructor
+   takes a fixture derived from `TFixture`, that one.
+2. The fixture that the constructor takes, if it takes exactly one.
+3. The nearest declared fixture: class (`IClassFixture<T>`), then collection, then assembly.
+
+If the nearest level has several such fixtures, a required service fails the test with a message that says how to choose.
+
+### Lifetime
+
+The services come from a scope that belongs to the test. Each row of a theory is a test of its own. The scope is disposed
+after the test class, so cleanup in the test class can still use the services, and also if the constructor,
+`InitializeAsync` or the test fails. A service that fails to dispose fails the test. Fixtures are told that the test
+finished (`OnTestFinishedAsync`) after that.
+
+In a class with injected constructor parameters, the whole test uses that scope, whatever `UsePerTestScope` says:
+
+```csharp
+public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScopedService service)
+    : TestBedWithDI<TestProjectFixture>(fixture)
+{
+    [Inject(Required = true)]
+    private IScopedService Property { get; set; } = null!;
+
+    [Fact]
+    public void AllServicesOfATestComeFromTheSameScope()
+    {
+        Assert.Same(service, Property);
+        Assert.Same(service, GetService<IScopedService>());
+    }
+}
+```
+
+`GetScopedService<T>()` still creates a new scope for every call, and methods called on the fixture itself do not change.
+
+### Limitations
+
+- This is a preview: it may change in any 11.x release.
+- It is tested with xunit.v3 4.0.0 and 4.0.4, and with xRetry.v3, Xunit.StaFact and Xunit.Combinatorial.
+- Xunit.StaFact does not tell fixtures when a test has finished, only when its test case has. The scopes of its retries,
+  and of theory rows with `DisableDiscoveryEnumeration`, are therefore separate but disposed together at the end.
+- If a test times out while its services are still being created, their scope is disposed with the fixture.
+- It does not support Native AOT, where xUnit.net creates test classes in a different way.
+- It wraps xUnit.net's `TypeActivator.Current`. Another extension can wrap that as well, but one that replaces it without
+  calling the previous activator turns constructor injection off. Tests then fail with xUnit.net's message that
+  constructor parameters "did not have matching fixture data".
+- Only test classes are injected into. For the constructor of a fixture, nothing changes.
 
 ## Property Injection with TestBedWithDI
 
@@ -120,7 +238,8 @@ protected T? GetKeyedService<T>(string key)
 
 `GetScopedService<T>()` resolves from a new scope on every call; the scope is disposed when the test finishes.
 
-`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services.
+`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services, unless
+[constructor parameters are injected](#lifetime) as well.
 From 11.1 a fixture can override `UsePerTestScope` (preview) to give each test its own scope. See
 [A scope for each test](README.md#a-scope-for-each-test-preview).
 
@@ -160,8 +279,8 @@ From 11.1 the package's analyzers report the last two while you type. See [Compi
 
 `TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
 fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes: constructor injection into test classes is not available and is planned in
-[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
+does not create test classes. For those, use
+[constructor injection](#constructor-injection-into-test-classes-preview).
 
 ### Setup
 
@@ -276,7 +395,8 @@ All existing code continues to work unchanged. The new approaches are additive:
 
 - `TestBed<TFixture>` continues to work as before
 - `_fixture.GetService<T>(_testOutputHelper)` methods work as before
-- Existing test classes require no changes
+- Existing test classes require no changes. Turning on constructor injection changes one thing for them: an optional
+  constructor parameter whose service is registered gets that service instead of its default
 
 ## Migration Path
 
@@ -285,6 +405,7 @@ You can migrate existing tests gradually:
 1. **Option 1**: Keep using `TestBed<TFixture>` with existing fixture methods
 2. **Option 2**: Change to `TestBedWithDI<TFixture>` and use `[Inject]` properties for new dependencies while keeping existing fixture method calls
 3. **Option 3**: Fully migrate to property injection for cleaner test code
+4. **Option 4** (preview): Turn on constructor injection and add services to the constructor of a test class, with or without a base class
 
 ## Benefits
 

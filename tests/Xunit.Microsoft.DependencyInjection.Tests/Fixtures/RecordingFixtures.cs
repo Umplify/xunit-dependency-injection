@@ -57,6 +57,7 @@ public abstract class RecordingFixture : TestBedFixture
     protected override void AddServices(IServiceCollection services, IConfiguration configuration)
         => services
             .AddScoped<RecordedService>()
+            .AddKeyedScoped("same", (provider, _) => provider.GetRequiredService<RecordedService>())
             .AddScoped<ThrowingOnDisposeService>();
 
     /// <summary>Runs before the fixture releases the scopes it still has.</summary>

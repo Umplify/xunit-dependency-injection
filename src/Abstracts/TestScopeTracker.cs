@@ -51,6 +51,43 @@ internal sealed class TestScopeTracker
 	}
 
 	/// <summary>
+	/// Creates a new scope for everything resolved for a test from now on, because constructor parameters are injected.
+	/// If the test has a scope already, that one is still released with the test, but no longer used.
+	/// </summary>
+	public AsyncServiceScope StartSharedScope(object test, ServiceProvider root)
+	{
+		lock (_lock)
+		{
+			var scopes = GetOrAddTest(test);
+			scopes.IsInjected = true;
+			scopes.Shared = null;
+			return GetOrCreateSharedScope(test, root);
+		}
+	}
+
+	/// <summary>
+	/// Returns the scope that everything resolved for a test shares, or <see langword="null"/> if it does not exist.
+	/// </summary>
+	public AsyncServiceScope? FindSharedScope(object test)
+	{
+		lock (_lock)
+		{
+			return _scopesByTest.GetValueOrDefault(test)?.Shared;
+		}
+	}
+
+	/// <summary>
+	/// Whether a test has scopes and one of them supplied constructor parameters.
+	/// </summary>
+	public bool IsInjected(object test)
+	{
+		lock (_lock)
+		{
+			return _scopesByTest.GetValueOrDefault(test) is { IsInjected: true };
+		}
+	}
+
+	/// <summary>
 	/// Disposes the scopes of one test, newest first. Every scope is disposed even if another one fails.
 	/// Does nothing if they have been disposed already.
 	/// </summary>
@@ -65,6 +102,19 @@ internal sealed class TestScopeTracker
 			}
 		}
 		return Cleanup.RunAllAsync(Enumerable.Reverse(scopes.All).Select(scope => (Func<ValueTask>)scope.DisposeAsync));
+	}
+
+	/// <summary>
+	/// Does the same as <see cref="DisposeTestScopesAsync"/> for every test of a test case.
+	/// </summary>
+	public ValueTask DisposeTestCaseScopesAsync(ITestCase testCase)
+	{
+		ITest[] tests;
+		lock (_lock)
+		{
+			tests = [.. _scopesByTest.Keys.OfType<ITest>().Where(test => ReferenceEquals(test.TestCase, testCase))];
+		}
+		return Cleanup.RunAllAsync(tests.Select(test => (Func<ValueTask>)(() => DisposeTestScopesAsync(test))));
 	}
 
 	/// <summary>
@@ -95,6 +145,10 @@ internal sealed class TestScopeTracker
 		if (!_scopesByTest.TryGetValue(test, out var scopes))
 		{
 			_scopesByTest.Add(test, scopes = new());
+			if (test is ITest { TestCase: var testCase })
+			{
+				ConstructorInjectionFixture.Remember(testCase, this);
+			}
 		}
 		return scopes;
 	}
@@ -105,5 +159,8 @@ internal sealed class TestScopeTracker
 		public List<AsyncServiceScope> All { get; } = [];
 
 		public AsyncServiceScope? Shared { get; set; }
+
+		/// <summary>Whether constructor parameters were injected.</summary>
+		public bool IsInjected { get; set; }
 	}
 }

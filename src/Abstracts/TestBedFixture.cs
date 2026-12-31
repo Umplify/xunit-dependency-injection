@@ -17,6 +17,7 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// released by <see cref="TestBed{TFixture}.DisposeAsync"/>, before the derived fixture is told that the test finished.
 /// If that method does not run, the scopes are released with the fixture: when the test class has another base class,
 /// replaces <c>DisposeAsync</c> without calling it, or fails in its constructor or <c>InitializeAsync</c>.
+/// With <c>[assembly: EnableConstructorInjection]</c> they are released after the test case in these cases too.
 /// Implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
 /// <para>
 /// The container has xUnit.net's <see cref="ITestContextAccessor"/> registered, so application services can
@@ -269,6 +270,19 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		=> _testScopes.GetOrCreateSharedScope(test, GetServiceProvider(testOutputHelper)).ServiceProvider;
 
 	/// <summary>
+	/// The same as <see cref="GetTestScope"/>, but for a new instance of the test class. If the test runs again without
+	/// having released its scope, the new instance does not get the old one.
+	/// </summary>
+	internal IServiceProvider StartTestScope(object test, ITestOutputHelper testOutputHelper)
+		=> _testScopes.StartSharedScope(test, GetServiceProvider(testOutputHelper)).ServiceProvider;
+
+	/// <summary>
+	/// The services of the scope that belongs to a test, or <see langword="null"/> if nothing has asked for it yet.
+	/// </summary>
+	/// <param name="test">The test, as given by <see cref="TestScopeTracker.CurrentTest"/>.</param>
+	internal IServiceProvider? FindTestScope(object test) => _testScopes.FindSharedScope(test)?.ServiceProvider;
+
+	/// <summary>
 	/// The same as <see cref="GetTestScope"/>, or <see langword="null"/> if <see cref="UsePerTestScope"/> is off.
 	/// </summary>
 	internal IServiceProvider? GetTestScopeIfEnabled(object test, ITestOutputHelper testOutputHelper)
@@ -362,6 +376,9 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <c>GetScopedService</c> still creates a new scope for every call. If a test times out, xUnit.net abandons it
 	/// while it is still running, and its scope is released at that point. The scopes of a fixture you construct
 	/// yourself are released when you dispose that fixture.
+	/// </para>
+	/// <para>
+	/// A test class with injected constructor parameters uses the scope of the test whatever this property says.
 	/// </para>
 	/// <para>
 	/// Read once, when the container is built, after <see cref="Configuration"/> is available.

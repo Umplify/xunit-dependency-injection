@@ -1,6 +1,6 @@
 ﻿namespace Xunit.Microsoft.DependencyInjection.ExampleTests.Services;
 
-internal interface ICarMaker
+public interface ICarMaker
 {
     string Manufacturer { get; }
 }
