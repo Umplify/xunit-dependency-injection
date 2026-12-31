@@ -80,7 +80,10 @@ public class OutputLogger : ILogger
 	public bool IsEnabled(LogLevel logLevel)
 		=> logLevel != LogLevel.None && logLevel >= _options.MinimumLevel;
 
-	/// <inheritdoc />
+	/// <summary>
+	/// Writes one line with the message, followed by the full <paramref name="exception"/>, if there is one.
+	/// Nothing is written, and no error is raised, when the test output is no longer available.
+	/// </summary>
 	public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception, string> formatter)
 	{
 		if (!IsEnabled(logLevel))
@@ -94,7 +97,9 @@ public class OutputLogger : ILogger
 		{
 			object? message = exception is not null ? formatter(state, exception) : state;
 			var category = _options.IncludeCategory ? $" - Category: {_categoryName}" : string.Empty;
-			testOutputHelper.WriteLine($"{logLevel}{category}{FormatScopes()} : {message} :: {FormatTimestamp()}");
+			// Formatters leave the exception out and expect the logger to write it. One write keeps the two together.
+			var details = exception is not null ? $"{Environment.NewLine}{exception}" : string.Empty;
+			testOutputHelper.WriteLine($"{logLevel}{category}{FormatScopes()} : {message} :: {FormatTimestamp()}{details}");
 		}
 		catch
 		{

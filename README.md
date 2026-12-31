@@ -407,10 +407,13 @@ that uses it. Before 10.2 every log went to that first test's output, so later t
 output. An `OutputLoggerProvider` or `OutputLogger` that you construct yourself writes to the helper
 you give it.
 
+When a message is logged with an exception, the exception and its stack trace follow the message. Before
+11.1 only the message was written.
+
 #### Logger options
 
-From 11.1, override `ConfigureOutputLogger` to configure the built-in logger. Without it, the output is
-the same as before.
+From 11.1, override `ConfigureOutputLogger` to configure the built-in logger. Without it, the defaults
+below apply.
 
 ```csharp
 protected override void ConfigureOutputLogger(OutputLoggerOptions options)
