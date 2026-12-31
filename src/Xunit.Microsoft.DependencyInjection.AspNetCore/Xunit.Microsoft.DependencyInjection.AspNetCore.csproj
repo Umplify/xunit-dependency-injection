@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The version and the metadata that both packages share are in ../Directory.Build.props -->
+  <PropertyGroup>
+    <PackageId>Xunit.Microsoft.DependencyInjection.AspNetCore</PackageId>
+    <Title>ASP.NET Core fixture for Xunit.Microsoft.DependencyInjection</Title>
+    <Product>Xunit.Microsoft.DependencyInjection.AspNetCore</Product>
+    <Description>Runs an ASP.NET Core application in memory for xUnit.net tests, with WebApplicationFactory behind a fixture of Xunit.Microsoft.DependencyInjection. Tests send requests to the application and get its services injected.</Description>
+    <PackageTags>xunit;dependency-injection;microsoft-dependency-injection;aspnetcore;integration-testing;webapplicationfactory;testserver</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+
+    <!-- Build tools -->
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- No private assets, so that this package brings the analyzers of the main package along -->
+    <ProjectReference Include="..\Xunit.Microsoft.DependencyInjection.csproj" PrivateAssets="none" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="buildTransitive\*.targets" Pack="true" PackagePath="buildTransitive\" />
+  </ItemGroup>
+
+  <!-- This package uses internals of the main one, so only the same version will do. By default, pack would write a
+       minimum version for the reference. NuGet has no setting for this, which is why the result is checked below. -->
+  <Target Name="RequireExactVersionOfMainPackage" AfterTargets="_GetProjectReferenceVersions" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CheckVersionOfMainPackage" AfterTargets="Pack">
+    <PropertyGroup>
+      <_PackedNuspec>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\$(NuspecOutputPath)$(PackageId).$(PackageVersion).nuspec'))</_PackedNuspec>
+      <_MainPackageDependency>id="Xunit.Microsoft.DependencyInjection" version="</_MainPackageDependency>
+    </PropertyGroup>
+    <Error Condition="!$(_PackedNuspec.Contains('$(_MainPackageDependency)[$(PackageVersion)]')) Or $(_PackedNuspec.Contains('$(_MainPackageDependency)$(PackageVersion)'))"
+           Text="$(PackageId) must depend on exactly version $(PackageVersion) of Xunit.Microsoft.DependencyInjection. See $(NuspecOutputPath)$(PackageId).$(PackageVersion).nuspec." />
+  </Target>
+</Project>

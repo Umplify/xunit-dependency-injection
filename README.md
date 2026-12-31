@@ -27,6 +27,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 - 📋 **Theory data from services** - `[ServiceData]` reads the rows of a theory from a method that takes services (from 11.2, see [Theory data from services](#theory-data-from-services))
 - ⚡ **Async fixture initialization** - Override `InitializeAsyncCore` for async setup that completes before the container is built
 - 🏠 **Generic host fixture** - Run your application's host in tests, with its environments and hosted services ([from 11.2](#testing-an-application-built-on-the-generic-host))
+- 🌐 **ASP.NET Core fixture** - Send requests to your application in memory, with its services injected into the tests ([separate package, from 11.2](#testing-an-aspnet-core-application))
 - 🔄 **Gradual migration** - Adopt new features incrementally without breaking existing tests
 - 🏗️ **Production-ready** - Used by [Digital Silo](https://digitalsilo.io/) and other production applications
 
@@ -79,7 +80,7 @@ dotnet add package Xunit.Microsoft.DependencyInjection
 
 #### PackageReference (in your .csproj file)
 ```xml
-<PackageReference Include="Xunit.Microsoft.DependencyInjection" Version="11.1.0" />
+<PackageReference Include="Xunit.Microsoft.DependencyInjection" Version="11.2.0" />
 ```
 
 **✨ That's it!** All required Microsoft.Extensions dependencies are now automatically included with the package, so you don't need to manually add them to your test project.
@@ -166,7 +167,7 @@ protected virtual IEnumerable<TestAppSettings> GetTestAppSettings();  // JSON fi
 protected virtual ValueTask InitializeAsyncCore();                    // async setup before the container is built; default: no-op
 protected virtual ValueTask DisposeAsyncCore();                       // async cleanup of fixture-owned resources; default: no-op
 protected virtual bool UseStandardConfigurationPrecedence { get; }    // json < user secrets < env; default: true (false before 12.0)
-protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation; default: ValidateScopes = true (null before 12.0, and in TestBedHostFixture)
+protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation; default: ValidateScopes = true (null before 12.0, and in TestBedHostFixture and TestBedWebApplicationFixture)
 protected virtual bool UsePerTestScope { get; }                       // a service scope for each test; default: true (false before 12.0)
 ```
 
@@ -732,6 +733,97 @@ turn `UsePerTestScope` off, the host still validates scopes, unless `GetServiceP
 **Limits.** `UseStandardConfigurationPrecedence` is always `true` and cannot be overridden. The container must be the
 default one: if `ConfigureHost` plugs in another, such as Autofac, the initialization fails with a message that says so.
 
+## Testing an ASP.NET Core application
+
+From 11.2, the package `Xunit.Microsoft.DependencyInjection.AspNetCore` has a fixture that runs an ASP.NET Core
+application in memory, with `WebApplicationFactory<TProgram>`. It is a package of its own, so that other test projects do
+not depend on ASP.NET Core:
+
+```bash
+dotnet add package Xunit.Microsoft.DependencyInjection.AspNetCore
+```
+
+It brings this package along, and needs exactly the same version of it. If your project references both, update them
+together: other combinations fail when you restore or build.
+
+```csharp
+public class MyWebAppFixture : TestBedWebApplicationFixture<Program>
+{
+    // Runs after the registrations of the application, so it can replace them
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+        => services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
+}
+```
+
+The container of the fixture is the one of the application: `[Inject]` returns the same `FakePaymentGateway` that the
+endpoints use. Everything that takes a `TestBedFixture` takes this fixture too, as with
+[`TestBedHostFixture`](#testing-an-application-built-on-the-generic-host). See `WebApplicationFixtureTests.cs` in
+[its examples project](https://github.com/Umplify/xunit-dependency-injection/tree/main/examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests).
+
+| Member | Purpose |
+| ------ | ------- |
+| `CreateClient(options)` | An `HttpClient` for the application. It is disposed with the fixture |
+| `Server` | The `TestServer`, for example for `CreateHandler()` with SignalR or gRPC, or `CreateWebSocketClient()` |
+| `EnvironmentName` | Override to change the environment. Default: `Development` |
+| `ConfigureWebHost(builder)` | Override for everything else that `IWebHostBuilder` can configure, such as `UseSetting` |
+
+**Referring to `Program`.** From .NET 10 on, the SDK makes the `Program` class of an application with top-level statements
+public, so there is nothing to do. If your application declares an internal `Program` class itself, choose one of these:
+
+- Make the class public. With top-level statements, that is `public partial class Program;` at the end of `Program.cs`.
+- Use any public class of the application instead of `Program`. It only tells which assembly to run.
+- Add `<InternalsVisibleTo Include="MyApp.Tests" />` to the project of the application. The fixture must then be internal
+  too, so a public test class cannot take it in its constructor. It can declare `IClassFixture<MyWebAppFixture>` and call
+  `await TestContext.Current.GetFixture<MyWebAppFixture>()`, or use
+  [constructor injection](#constructor-injection-into-test-classes-preview).
+
+**Order.** `InitializeAsyncCore()` runs first, then the application starts with its hosted services. Its own
+registrations come first, then those in `ConfigureWebHost`, then `AddServices`. On disposal, the clients are disposed and
+the application stops first, then `DisposeAsyncCore()` runs, then the container is disposed. If the application does not
+start, the tests fail with the exception of its `Program`, and what has started is released.
+
+**Configuration.** The application keeps its own. The sources of the fixture (`ConfigurationBuilder`, then
+`GetTestAppSettings()`, then `AddUserSecrets(...)`) come right before the environment variables. They override the default
+files, such as `appsettings.json`, but not what `Program.cs` adds to its configuration itself. Sources that
+`ConfigureWebHost` adds with `ConfigureAppConfiguration` override everything. All of them are added when the
+application builds its host. For a value that `Program.cs` reads before that, such as
+`builder.Configuration["ConnectionString"]`, call `builder.UseSetting("ConnectionString", "...")` in `ConfigureWebHost`.
+
+**Logs.** They go to the output of the test that sent the request, also when tests run in parallel. What a background loop
+or a timer of the application logs belongs to no test, or to the test whose request started it.
+
+**Scopes.** As in other fixtures, [each test has its own scope](#a-scope-for-each-test). It is not the one of a request:
+each request has its own, as always. The application decides whether scopes are validated, which it does in `Development`.
+That applies also if you turn `UsePerTestScope` off, unless `GetServiceProviderOptions()` returns other options.
+
+**Differences from `TestBedHostFixture`:**
+
+- The configuration files are those of the application, in its project folder, and not those next to the test assembly.
+- The user secrets of the application are loaded in `Development`, because the application does that itself. To keep them
+  out, use another environment, such as `Testing`.
+- Of the logging providers that the application registers, those for the console, the debugger, event tracing and the
+  Windows event log are removed, and others stay. To get one of the four back, add it in `ConfigureWebHost`.
+- `GetServiceProviderOptions()` is called before the application has a configuration, so do not use `Configuration` there.
+
+Variables such as `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_CONTENTROOT` and their `DOTNET_` variants have no effect here
+either.
+
+**Limits.**
+
+- The application must pass its arguments on, as in `WebApplication.CreateBuilder(args)`. Otherwise it does not know the
+  environment of the fixture, and the initialization fails with a message that says so.
+- The `Program` and the fixture both stop the host, as with `WebApplicationFactory` alone, so `StopAsync` of a hosted
+  service can be called twice.
+- The container must be the default one, and a logging library that replaces `ILoggerFactory`, such as Serilog with
+  `UseSerilog()`, does not write to the test output.
+- If the application registers an `IHostLifetime` of its own, its `Program` disposes the container as soon as the
+  application stops. `DisposeAsyncCore()` cannot use services then.
+- Hosted services cannot call `CreateClient()` while they start. The initialization fails with a message that says so.
+- The application always runs on `TestServer`. Kestrel, which browser tests need, is not supported.
+- Applications with a `CreateWebHostBuilder` method are not supported. `CreateHostBuilder` is.
+- There is no `WithWebHostBuilder`, which would start a second application that the fixture does not know. Derive another
+  fixture for another configuration.
+
 ## Migrating to 12.0
 
 Version 12.0 changes four defaults and [deprecates some APIs](#deprecated-apis). Nothing was removed, so your code still
@@ -755,7 +847,8 @@ public abstract class MyFixtureBase : TestBedFixture
 }
 ```
 
-Fixtures derived from `TestBedHostFixture` already had the last three, so of these only `[Inject]` changes for them.
+Fixtures derived from `TestBedHostFixture` or `TestBedWebApplicationFixture` already had the last three, so of these only
+`[Inject]` changes for them.
 
 One more change has no opt-out. If a fixture implements `INotifyTestLifecycleAsync` itself, some services from
 `GetScopedService<T>()` lasted until the fixture was disposed. They are now
@@ -1153,6 +1246,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Per-test scope**: See `PerTestScopeTests.cs` and `Fixtures/PerTestScopeFixture.cs` for scoped services that belong to one test
 * **Scope validation**: See `ScopeValidationTests.cs` for what the container refuses, and how to turn that off
 * **Generic host**: See `HostFixtureTests.cs` and `Fixtures/CatalogHostFixture.cs` for environment-specific settings and hosted services
+* **ASP.NET Core application**: See [`WebApplicationFixtureTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/WebApplicationFixtureTests.cs) for requests to an application whose services are replaced
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 * **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
 * **Compile-time diagnostics**: See `InjectDiagnosticsTests.cs` for the forms of `[Inject]` that the analyzers accept, and [Compile-time diagnostics](DIAGNOSTICS.md) for every rule

@@ -19,6 +19,7 @@ This document provides comprehensive examples demonstrating all the ways to use 
 13. [xUnit.net v4 Features](#xunitnet-v4-features)
 14. [Logging to Test Output](#logging-to-test-output)
 15. [Generic Host (11.2+)](#generic-host-112)
+16. [ASP.NET Core Application (11.2+)](#aspnet-core-application-112)
 
 ## Basic Setup
 
@@ -1174,6 +1175,65 @@ public class ProductionCatalogHostFixture : CatalogHostFixture
 `HostFixtureTests.cs` also shows that hosted services stop with the fixture. The
 [README](README.md#testing-an-application-built-on-the-generic-host) has the order of configuration sources and the
 differences from the application.
+
+## ASP.NET Core Application (11.2+)
+
+`TestBedWebApplicationFixture<TProgram>` is in the package `Xunit.Microsoft.DependencyInjection.AspNetCore`. The example
+application is a minimal API:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<IExchangeRates, CentralBankExchangeRates>();
+builder.Services.AddScoped<PriceCalculator>();
+
+var app = builder.Build();
+app.MapGet("/prices/{currency}", (string currency, decimal amount, PriceCalculator calculator) => calculator.Convert(amount, currency));
+app.Run();
+```
+
+The fixture runs it in memory and replaces the service that tests must not depend on:
+
+```csharp
+public class ExampleWebAppFixture : TestBedWebApplicationFixture<Program>
+{
+    // Runs after the registrations in Program.cs, so what is registered here replaces them.
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+        => services.AddSingleton<IExchangeRates, FakeExchangeRates>();
+}
+```
+
+Injected services are the ones that the endpoints use, and the logs of a request are in the output of its test:
+
+```csharp
+public class WebApplicationFixtureTests(ExampleWebAppFixture fixture) : TestBedWithDI<ExampleWebAppFixture>(fixture)
+{
+    [Inject]
+    private IExchangeRates Rates { get; set; } = null!;
+
+    [Fact]
+    public async Task EndpointUsesTheFake()
+    {
+        ((FakeExchangeRates)Rates).Rate = 3;
+
+        // 10 * 3, and the fee in appsettings.Development.json of the application.
+        Assert.Equal(31, await GetPriceAsync("/prices/EUR?amount=10"));
+    }
+
+    [Fact]
+    public async Task LogsOfARequestAreInTheOutputOfTheTest()
+    {
+        await GetPriceAsync("/prices/CHF?amount=20");
+
+        Assert.Contains("Converting 20 to CHF with a fee of 1", _testOutputHelper.Output);
+    }
+
+    private Task<decimal> GetPriceAsync(string path)
+        => _fixture.CreateClient().GetFromJsonAsync<decimal>(path, TestContext.Current.CancellationToken);
+}
+```
+
+The [README](README.md#testing-an-aspnet-core-application) describes the configuration, how to refer to `Program`, and
+the limits.
 
 ## Best Practices
 

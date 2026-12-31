@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.2.0] - 2026-12-31
+
+Minor release: fixtures for applications built on the generic host and on ASP.NET Core, and theory data from
+services. No API was removed or changed. The package has one new dependency; see *Changed*.
+
+### Added
+- **A fixture for ASP.NET Core applications, in the new package `Xunit.Microsoft.DependencyInjection.AspNetCore`.**
+  Derive from `TestBedWebApplicationFixture<TProgram>` to run an application in memory with
+  `WebApplicationFactory<TProgram>`. Tests send requests with `CreateClient()`, and `[Inject]`, constructor injection
+  and `[ServiceData]` use the container of the application. Replace its services by overriding `AddServices`, and
+  configure it with `ConfigureWebHost` and `EnvironmentName`. Logs of a request go to the output of the test that sent
+  it. The package needs exactly the same version of `Xunit.Microsoft.DependencyInjection`, so update both
+  together. (#367)
+- **A fixture for applications built on the generic host.** Derive from `TestBedHostFixture` instead of
+  `TestBedFixture` to get an `IHost` with the defaults of `Host.CreateApplicationBuilder`: environments,
+  `appsettings.{Environment}.json` and hosted services, which start before the first test and stop with the fixture.
+  Configure it by overriding `ConfigureHost`, `AddServices` and `EnvironmentName`. It works with `[Inject]`,
+  constructor injection and `[ServiceData]`. The environment is `Development` on every machine unless you override it,
+  and each test gets its own service scope: `UsePerTestScope` is `true` by default in this fixture. (#366)
+- **Theory data from services.** `[ServiceData(nameof(Method))]` reads the rows of a theory from a static method of the
+  test class that takes services, resolved from the class's `TestBedFixture`. The method can be asynchronous, and its
+  services stay alive until all tests of the theory have finished. The rows are read when the theory runs, so Test
+  Explorer lists the theory as a single test until then. (#368)
+- `TestBedFixture.GetScopedService<T>()` resolves a scoped service without an `ITestOutputHelper`, as the other fixture
+  methods have done since 10.2. (#360)
+
+### Changed
+- The package now depends on Microsoft.Extensions.Hosting (10.0.16 on `net10.0`, 11.0.1 on `net11.0`). If your project
+  references an older version of it directly, restore fails with NU1605 until you raise that reference. (#366)
+
 ## [11.1.0] - 2026-12-31
 
 Minor release: .NET 10 support, constructor injection and per-test scopes as previews, and compile-time
