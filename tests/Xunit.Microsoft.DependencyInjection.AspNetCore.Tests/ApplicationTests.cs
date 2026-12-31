@@ -214,7 +214,7 @@ public class ApplicationTests
         await using var other = await new ConfigurableFixture { Options = new ServiceProviderOptions() }.StartAsync();
 
         Assert.Throws<InvalidOperationException>(() => fixture.GetService<ScopedService>());
-        Assert.NotNull(fixture.GetScopedService<ScopedService>(TestContext.Current.TestOutputHelper!));
+        Assert.NotNull(fixture.GetScopedService<ScopedService>());
         Assert.NotNull(other.GetService<ScopedService>());
     }
 
