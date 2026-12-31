@@ -14,8 +14,8 @@ and mis-versioning before it ships to nuget.org.
 The public surface is everything reachable from these files:
 
 - `src/Abstracts/` - `TestBedFixture`, `TestBedHostFixture`, `TestBed<TFixture>`,
-  `TestBedWithDI<TFixture>`, and `TestBedFactoryFixture`, which is deprecated. This is the
-  extension point users derive from, so protected and abstract members count as public API too.
+  `TestBedWithDI<TFixture>`. This is the extension point users derive from, so protected and
+  abstract members count as public API too.
 - `src/Attributes/` - `InjectAttribute`, `EnableConstructorInjectionAttribute`,
   `ServiceDataAttribute`, `FromKeyedServiceAttribute`, `TestOrderAttribute`
 - `src/Logging/` - `OutputLogger`, `OutputLoggerProvider`, `OutputLoggerOptions`, `NilLoggerProvider`
@@ -40,7 +40,7 @@ git diff origin/main...HEAD -- src/
 all of these break someone:
 
 - Removing or renaming any public or protected member. Removals also need a release in which the
-  member was `[Obsolete]` with `XUDI0001`, see the release rules in epic #374
+  member was `[Obsolete]` with a diagnostic ID of its own, see the release rules in epic #374
 - Changing a default, such as `UsePerTestScope` or `InjectAttribute.Required`. It compiles, but
   tests of users start to fail
 - Changing a parameter type, adding a required parameter, or reordering parameters

@@ -18,7 +18,7 @@ documentation quietly wrong for NuGet consumers.
 | `CONSTRUCTOR_INJECTION.md` | The rules of constructor injection into test classes, and creating objects with `ActivatorUtilities` |
 | `HOST_FIXTURES.md` | `TestBedHostFixture` and `TestBedWebApplicationFixture<TProgram>` |
 | `XUNIT_V4.md` | Microsoft Testing Platform, parallel tests, lifecycle hooks |
-| `MIGRATION.md` | From the locator pattern, changed defaults, deprecated APIs and their replacements |
+| `MIGRATION.md` | From the locator pattern, changed defaults, removed APIs and their replacements |
 | `Examples.md` | Worked examples for each feature, with little prose |
 | `src/Xunit.Microsoft.DependencyInjection.AspNetCore/README.md` | The readme of the second package on nuget.org |
 | `DIAGNOSTICS.md` | Every analyzer rule. The rules' help links point to its `xudi…` anchors, so keep those |
@@ -33,7 +33,8 @@ Explain each topic in one place and link to it from the others.
    signature - `GetService<T>`, `GetKeyedService<T>`, `GetScopedService<T>`,
    `GetAsyncScope`, `AddServices`, `GetTestAppSettings`, and the
    `[Inject]` / `[ServiceData]` / `[EnableConstructorInjection]` / `[TestOrder]` attributes.
-   Only `MIGRATION.md` and the appendix of `README.md` mention deprecated members (`XUDI0001`).
+   Only `MIGRATION.md`, `DIAGNOSTICS.md` and the migration sections of `README.md` mention members that were
+   removed (`XUDI0001` in 12.x).
 2. **Snippets compile.** The snippets mirror real types in the examples project. When a
    snippet changes, the corresponding file under `examples/` usually changes with it.
 3. **Feature parity.** A new public feature needs all of these: an entry in `README.md`, the

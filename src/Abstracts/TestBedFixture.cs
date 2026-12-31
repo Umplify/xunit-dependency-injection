@@ -66,19 +66,6 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 
-	/// <summary>
-	/// Builds (lazily) and returns the root <see cref="ServiceProvider"/> including logging provider and options.
-	/// Subsequent calls return a cached provider.
-	/// </summary>
-	/// <remarks>Deprecated: use <see cref="GetServiceProvider()"/>, which returns the same container.</remarks>
-	/// <param name="testOutputHelper">
-	/// Receives what is logged while no test is running, if this call builds the container. Otherwise it is not used.
-	/// </param>
-	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
-	[Obsolete(Deprecations.GetServiceProvider, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
-	public ServiceProvider GetServiceProvider(ITestOutputHelper testOutputHelper)
-		=> GetServiceProviderCore(testOutputHelper);
-
 	/// <summary>Builds the container on the first call, and returns it.</summary>
 	/// <param name="testOutputHelper">Where the loggers of the container write while no test is running.</param>
 	internal ServiceProvider GetServiceProviderCore(ITestOutputHelper testOutputHelper)
@@ -158,11 +145,9 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// The service is scoped or needs a scoped service, and the container validates scopes, as it does by default from
 	/// 12.0. Use <see cref="GetScopedService{T}()"/> or <see cref="GetAsyncScope()"/> instead.
 	/// </exception>
-	public T? GetService<T>() => GetServiceCore<T>(CurrentTestOutputHelper);
-
-	private T? GetServiceCore<T>(ITestOutputHelper testOutputHelper)
+	public T? GetService<T>()
 	{
-		var serviceProvider = GetServiceProviderCore(testOutputHelper);
+		var serviceProvider = GetServiceProvider();
 		return ScopeErrors.ExplainForRoot(this, isKeyed: false, serviceProvider.GetService<T>);
 	}
 
@@ -171,11 +156,9 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <param name="key">The key identifying the registration.</param>
 	/// <inheritdoc cref="GetService{T}()" path="/exception"/>
-	public T? GetKeyedService<T>([DisallowNull] string key) => GetKeyedServiceCore<T>(key, CurrentTestOutputHelper);
-
-	private T? GetKeyedServiceCore<T>(string key, ITestOutputHelper testOutputHelper)
+	public T? GetKeyedService<T>([DisallowNull] string key)
 	{
-		var serviceProvider = GetServiceProviderCore(testOutputHelper);
+		var serviceProvider = GetServiceProvider();
 		return ScopeErrors.ExplainForRoot(this, isKeyed: true, () => serviceProvider.GetKeyedService<T>(key));
 	}
 
@@ -210,48 +193,6 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	public AsyncServiceScope GetAsyncScope()
 		=> GetServiceProvider().CreateAsyncScope();
-
-	/// <summary>
-	/// Resolves a scoped service of type <typeparamref name="T"/> from a new scope that stays alive until the
-	/// current test finishes (or until the fixture is disposed, when called outside a test).
-	/// </summary>
-	/// <remarks>Deprecated: use <see cref="GetScopedService{T}()"/>, which does the same.</remarks>
-	/// <inheritdoc cref="GetServiceProvider(ITestOutputHelper)" path="/param"/>
-	/// <returns>The service, or <see langword="null"/> if it is not registered.</returns>
-	[Obsolete(Deprecations.GetScopedService, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
-	public T? GetScopedService<T>(ITestOutputHelper testOutputHelper) => GetScopedServiceCore<T>(testOutputHelper);
-
-	/// <summary>
-	/// Creates and returns a new asynchronous service scope.
-	/// Caller is responsible for disposing the returned <see cref="AsyncServiceScope"/>.
-	/// </summary>
-	/// <remarks>Deprecated: use <see cref="GetAsyncScope()"/>, which does the same.</remarks>
-	/// <inheritdoc cref="GetServiceProvider(ITestOutputHelper)" path="/param"/>
-	[Obsolete(Deprecations.GetAsyncScope, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
-	public AsyncServiceScope GetAsyncScope(ITestOutputHelper testOutputHelper)
-		=> GetServiceProviderCore(testOutputHelper).CreateAsyncScope();
-
-	/// <summary>
-	/// Resolves a service of type <typeparamref name="T"/> from the root provider.
-	/// </summary>
-	/// <remarks>Deprecated: use <see cref="GetService{T}()"/>, which does the same.</remarks>
-	/// <inheritdoc cref="GetServiceProvider(ITestOutputHelper)" path="/param"/>
-	/// <inheritdoc cref="GetService{T}()" path="/exception"/>
-	[Obsolete(Deprecations.GetService, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
-	public T? GetService<T>(ITestOutputHelper testOutputHelper) => GetServiceCore<T>(testOutputHelper);
-
-	/// <summary>
-	/// Resolves a keyed service of type <typeparamref name="T"/> from the root provider.
-	/// </summary>
-	/// <remarks>Deprecated: use <see cref="GetKeyedService{T}(string)"/>, which does the same.</remarks>
-	/// <param name="key">The key identifying the registration.</param>
-	/// <param name="testOutputHelper">
-	/// Receives what is logged while no test is running, if this call builds the container. Otherwise it is not used.
-	/// </param>
-	/// <inheritdoc cref="GetService{T}()" path="/exception"/>
-	[Obsolete(Deprecations.GetKeyedService, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
-	public T? GetKeyedService<T>([DisallowNull] string key, ITestOutputHelper testOutputHelper)
-		=> GetKeyedServiceCore<T>(key, testOutputHelper);
 
 	// // TODO: override finalizer only if 'Dispose(bool disposing)' has code to free unmanaged resources
 	// ~AbstractDependencyInjectionFixture()

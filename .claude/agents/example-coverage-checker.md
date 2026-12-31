@@ -34,7 +34,7 @@ Each library feature has a dedicated test class, and usually a fixture:
 | ASP.NET Core application | `WebApplicationFixtureTests.cs` (AspNetCore examples) | `ExampleWebAppFixture.cs` |
 | Test order | `UnitTests.cs`, `TestOrderingTests.cs` | none |
 | Lifecycle notifications | `LifecycleNotificationTests.cs` | `LifecycleAwareFixture.cs` |
-| Migration from the locator pattern and to 12.0 | `LocatorMigrationTests.cs`, `OldDefaultsTests.cs`, `DeprecatedApiTests.cs` | `TestProjectFixture.cs` |
+| Migration from the locator pattern and to 12.0 | `LocatorMigrationTests.cs`, `OldDefaultsTests.cs` | `TestProjectFixture.cs` |
 
 Follow that pattern for anything new rather than bolting assertions onto an unrelated class.
 

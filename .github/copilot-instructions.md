@@ -70,7 +70,7 @@ await using var scope = _fixture.GetAsyncScope();
 var simpleService = ActivatorUtilities.CreateInstance<SimpleService>(scope.ServiceProvider);
 ```
 
-The fixture methods that take an `ITestOutputHelper`, and `TestBedFactoryFixture`, are deprecated (`XUDI0001`) and planned to be removed in 13.0. Do not use them in new code, tests or documentation. Only the two `DeprecatedApiTests.cs` files and the "before" class in `LocatorMigrationTests.cs` do.
+The fixture methods that took an `ITestOutputHelper`, and `TestBedFactoryFixture`, were removed in 13.0. Use the overloads without it, such as `_fixture.GetService<T>()`, and `ActivatorUtilities`. Only `MIGRATION.md`, `DIAGNOSTICS.md` and the migration sections of `README.md` still name the removed ones, for users who upgrade. `XUDI0001` was their warning in 12.x: do not reuse that ID.
 
 ### 4. Constructor Injection (Preview, `ConstructorInjectionTests.cs`)
 `[assembly: EnableConstructorInjection]` turns it on for a test project. The attribute is experimental, so it needs `#pragma warning disable XUDI0002`. Services come from the class, collection or assembly fixture.

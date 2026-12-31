@@ -185,6 +185,36 @@ public class OutputLoggerTests
         Assert.Contains("Wrapped : outside :: ", Line("outside"));
     }
 
+    /// <summary>
+    /// The only thing that the output helper passed to a test class derived from <see cref="TestBedWithDI{TFixture}"/>
+    /// changes about logging, if the class is the first to use the container.
+    /// </summary>
+    [Fact]
+    public async Task OutputHelperOfTheTestClass_ReceivesOnlyWhatIsLoggedWhileNoTestIsRunning()
+    {
+        await using var fixture = new LoggingFixture();
+        var helper = new RecordingOutputHelper();
+        var logger = new Bed(helper, fixture).Get<ILoggerFactory>()!.CreateLogger("Fallback");
+
+        logger.LogInformation("during the test");
+        await OutsideAnyTest(() => logger.LogInformation("outside a test"));
+
+        Assert.Contains("outside a test", Assert.Single(helper.Lines));
+        Assert.Contains("during the test", TestContext.Current.TestOutputHelper!.Output);
+    }
+
+    private static Task OutsideAnyTest(Action action)
+    {
+        using (ExecutionContext.SuppressFlow())
+        {
+            return Task.Run(() =>
+            {
+                Assert.Null(TestContext.Current.Test);
+                action();
+            });
+        }
+    }
+
     private static string Line(string marker)
         => TestContext.Current.TestOutputHelper!.Output
             .Split(Environment.NewLine)
@@ -215,6 +245,11 @@ public class OutputLoggerTests
             }
             return base.AddLoggingProvider(loggingBuilder, loggerProvider);
         }
+    }
+
+    private sealed class Bed(ITestOutputHelper output, LoggingFixture fixture) : TestBedWithDI<LoggingFixture>(output, fixture)
+    {
+        public T? Get<T>() => GetService<T>();
     }
 
     private sealed class WrappingFixture : TestBedFixture
