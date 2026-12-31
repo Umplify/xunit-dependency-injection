@@ -20,10 +20,10 @@
 		<PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Remove="appsettings.json" />
+		<None Remove="*.json" />
 	</ItemGroup>
 	<ItemGroup>
-		<Content Include="appsettings.json">
+		<Content Include="*.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 	</ItemGroup>

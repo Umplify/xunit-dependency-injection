@@ -25,6 +25,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 - 🔓 **Parallel-safe fixtures** - A shared `TestBedFixture` builds exactly one container even under xUnit.net v4's `ParallelMode.All`
 - 🪢 **xUnit.net v4 lifecycle hooks** - Fixtures can implement `INotifyTestClassLifecycleAsync` and friends for per-class setup
 - ⚡ **Async fixture initialization** - Override `InitializeAsyncCore` for async setup that completes before the container is built
+- 🏠 **Generic host fixture** - Run your application's host in tests, with its environments and hosted services ([from 11.2](#testing-an-application-built-on-the-generic-host))
 - 🔄 **Gradual migration** - Adopt new features incrementally without breaking existing tests
 - 🏗️ **Production-ready** - Used by [Digital Silo](https://digitalsilo.io/) and other production applications
 
@@ -616,6 +617,68 @@ public sealed class MyTestFixture : TestBedFixture
 
 For a full working example, see `AsyncDisposableTests` and `AsyncDisposableFixture` in the examples project.
 
+## Testing an application built on the generic host
+
+From 11.2, derive a fixture from `TestBedHostFixture` instead of `TestBedFixture` to build an `IHost` with the defaults
+of `Host.CreateApplicationBuilder`. Your tests then get the environment, the configuration and the running hosted
+services that the application has:
+
+```csharp
+public class MyHostFixture : TestBedHostFixture
+{
+    // The host validates scopes in Development, so [Inject] needs this for scoped services
+    protected override bool UsePerTestScope => true;
+
+    // What the application does with its builder in Program.cs
+    protected override void ConfigureHost(IHostApplicationBuilder builder) => builder.AddMyApplication();
+
+    // Runs afterwards, so it can replace services of the application
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+        => services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
+}
+```
+
+Everything that takes a `TestBedFixture` takes this fixture too: `TestBed<TFixture>`, `TestBedWithDI<TFixture>` with
+`[Inject]`, and [constructor injection](#constructor-injection-into-test-classes-preview). `Host` returns the `IHost`.
+See `HostFixtureTests.cs` in the examples project.
+
+**Order.** `InitializeAsyncCore()` runs first, then the host is built and its hosted services start, all before the first
+test. On disposal the hosted services stop first, then `DisposeAsyncCore()` runs, then the container is disposed. To use
+services before the first test, for example to seed a database, override `InitializeAsync()` and call the base method
+first. If a hosted service fails to start, the tests fail with its exception, and what has started is stopped. If one
+fails to stop, or a `BackgroundService` has failed in the meantime, xUnit.net reports that after the tests. A hosted
+service has `HostOptions.ShutdownTimeout` (30 seconds by default) to stop. If it ignores that, disposal continues
+5 seconds later with a `TimeoutException`.
+
+**Environment.** It is `Development` unless you override `EnvironmentName`. In `Development` the host checks all
+registrations when it builds the container, and does not resolve scoped services from the root container. An `[Inject]`
+property of a scoped service therefore stays `null`, or fails with `Required = true`, unless `UsePerTestScope` is on.
+Constructor injection and `GetScopedService<T>()` always use a scope. Override `GetServiceProviderOptions()` to change
+what is checked.
+
+**Configuration.** Each of these overrides the ones before it:
+
+1. Sources added to `ConfigurationBuilder`, then environment variables that start with `DOTNET_`
+2. `appsettings.json`, then `appsettings.{Environment}.json`, both optional and next to the test assembly
+3. Further files from `GetTestAppSettings()`
+4. What `AddUserSecrets(...)` adds
+5. Environment variables
+6. Sources that `ConfigureHost(...)` adds to `builder.Configuration`
+
+**Differences from the application.** They keep a test independent of the machine it runs on:
+
+- `DOTNET_ENVIRONMENT`, `DOTNET_CONTENTROOT` and `DOTNET_APPLICATIONNAME` have no effect. To follow the machine, return
+  `Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")` from `EnvironmentName`.
+- User secrets are not loaded unless you override `AddUserSecrets`.
+- Logs go to the output of the running test only, not to the console, the debugger or the Windows event log. A
+  background loop of a hosted service belongs to no test, so its logs are not shown. Add a provider in `ConfigureHost`
+  if you need them.
+- The host does not handle Ctrl+C, so it still stops the test run.
+- Configuration files are not reloaded when they change.
+
+**Limits.** `UseStandardConfigurationPrecedence` is always `true` and cannot be overridden. The container must be the
+default one: if `ConfigureHost` plugs in another, such as Autofac, the initialization fails with a message that says so.
+
 ## Running your tests on xUnit.net v4
 
 Version 10.1.0 of this library builds against **xunit.v3 4.0.0**. Most of your test code carries over
@@ -837,6 +900,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **xUnit.net v4 lifecycle hooks**: See `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs` for a fixture that reacts to test class start and finish
 * **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
 * **Per-test scope (preview)**: See `PerTestScopeTests.cs` and `Fixtures/PerTestScopeFixture.cs` for scoped services that belong to one test
+* **Generic host**: See `HostFixtureTests.cs` and `Fixtures/CatalogHostFixture.cs` for environment-specific settings and hosted services
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 * **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
 * **Compile-time diagnostics**: See `InjectDiagnosticsTests.cs` for the forms of `[Inject]` that the analyzers accept, and [Compile-time diagnostics](DIAGNOSTICS.md) for every rule

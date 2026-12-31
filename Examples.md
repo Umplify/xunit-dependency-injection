@@ -17,6 +17,7 @@ This document provides comprehensive examples demonstrating all the ways to use 
 11. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
 12. [xUnit.net v4 Features](#xunitnet-v4-features)
 13. [Logging to Test Output](#logging-to-test-output)
+14. [Generic Host (11.2+)](#generic-host-112)
 
 ## Basic Setup
 
@@ -1062,6 +1063,76 @@ public class OutputWritingGateway(ITestContextAccessor testContextAccessor)
         => testContextAccessor.Current.TestOutputHelper?.WriteLine($"charging {orderId}");
 }
 ```
+
+## Generic Host (11.2+)
+
+`TestBedHostFixture` runs the application's services in a generic host. The example application registers its services
+on the host builder, as its `Program.cs` does:
+
+```csharp
+public static IHostApplicationBuilder AddCatalog(this IHostApplicationBuilder builder)
+{
+    builder.Services
+        .Configure<CatalogOptions>(builder.Configuration.GetSection("Catalog"))
+        .AddSingleton<Catalog>()
+        .AddHostedService<CatalogLoader>();
+    return builder;
+}
+```
+
+The fixture makes the same call. `AddServices` runs afterwards, so it can replace services of the application:
+
+```csharp
+public class CatalogHostFixture : TestBedHostFixture
+{
+    // The host validates scopes in Development, so [Inject] needs this for scoped services.
+    protected override bool UsePerTestScope => true;
+
+    // The same call as in the application's Program.cs.
+    protected override void ConfigureHost(IHostApplicationBuilder builder) => builder.AddCatalog();
+
+    // Runs afterwards, so what is registered here replaces what the application registers.
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+        => services.AddScoped<IScopedService, ScopedService>();
+}
+```
+
+Hosted services have started before the first test, and `appsettings.Development.json` overrides `appsettings.json`:
+
+```csharp
+public class HostFixtureTests(CatalogHostFixture fixture) : TestBedWithDI<CatalogHostFixture>(fixture)
+{
+    [Inject(Required = true)]
+    private Catalog Catalog { get; set; } = null!;
+
+    [Inject(Required = true)]
+    private IOptions<CatalogOptions> Options { get; set; } = null!;
+
+    [Fact]
+    public void HostedServiceHasStarted() => Assert.True(Catalog.IsLoaded);
+
+    [Fact]
+    public void SettingsOfTheEnvironmentOverrideTheOthers()
+    {
+        Assert.True(_fixture.GetService<IHostEnvironment>()!.IsDevelopment());
+        Assert.Equal("sample data", Options.Value.Source);  // appsettings.Development.json
+        Assert.Equal(50, Options.Value.PageSize);           // appsettings.json
+    }
+}
+```
+
+To run the application in another environment, override `EnvironmentName`:
+
+```csharp
+public class ProductionCatalogHostFixture : CatalogHostFixture
+{
+    protected override string EnvironmentName => Environments.Production;
+}
+```
+
+`HostFixtureTests.cs` also shows that hosted services stop with the fixture. The
+[README](README.md#testing-an-application-built-on-the-generic-host) has the order of configuration sources and the
+differences from the application.
 
 ## Best Practices
 
