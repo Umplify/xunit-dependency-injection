@@ -13,7 +13,7 @@ public class TestProjectFixture : TestBedFixture
         // Scoped services - same instance within a scope (test)
         .AddScoped<IScopedService, ScopedService>()
 
-        // Singleton services - same instance across entire application lifetime
+        // Singleton services - same instance for all tests that use this fixture instance
         .AddSingleton<ISingletonService, SingletonService>()
 
         // Register Func<T> factories for all services

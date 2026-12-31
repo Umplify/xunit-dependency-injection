@@ -115,7 +115,7 @@ These APIs are deprecated from 12.0. They still work as they did, and are planne
 
 **Fix:** leave the output helper out. Logs go to the output of the running test without it. `ActivatorUtilities` differs
 from `CreateTestInstance` in some cases, for example it ignores `[FromKeyedService]`, so read
-[Replacing `TestBedFactoryFixture`](README.md#replacing-testbedfactoryfixture) first.
+[Replacing `TestBedFactoryFixture`](MIGRATION.md#replacing-testbedfactoryfixture) first.
 
 To silence only this warning for a project, for example because it sets `TreatWarningsAsErrors`:
 

@@ -104,7 +104,8 @@ After making any changes to the library code:
 - `tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests/` - Unit tests of the second package, with the applications in `tests/TestApps/`
 - `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` - Working examples, one test class per feature, and the source of the documentation snippets
 - `examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/` - The same for the second package. It tests `examples/ExampleWebApp/`
-- `README.md`, `Examples.md`, `CONSTRUCTOR_INJECTION.md` - Documentation of the public API
+- `README.md` - Entry point of the documentation, and the readme of the package on nuget.org, so its links to other files are absolute
+- `FIXTURES.md`, `CONSTRUCTOR_INJECTION.md`, `HOST_FIXTURES.md`, `XUNIT_V4.md`, `MIGRATION.md`, `DIAGNOSTICS.md`, `Examples.md` - Documentation of the public API by topic
 - `azure-pipeline-PR.yml` - Azure Pipelines PR validation
 - `azure-pipelines.yml` - Azure Pipelines release; packs and pushes to nuget.org on a tag
 - `.github/workflows/` - GitHub Actions for CodeQL and repository housekeeping

@@ -168,7 +168,7 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
             instance.Service);
     }
 
-    /// <summary>The table for <c>CreateTestInstance</c> in "Migrating to 12.0" in the README, row by row.</summary>
+    /// <summary>The table for <c>CreateTestInstance</c> in "Replacing TestBedFactoryFixture" in MIGRATION.md, row by row.</summary>
     [Fact]
     public async Task CreateTestInstance_DiffersFromActivatorUtilitiesAsTheMigrationGuideSays()
     {
