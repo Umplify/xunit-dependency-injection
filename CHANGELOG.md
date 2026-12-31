@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No changes to the library or its public API.
+### Fixed
+- **`[Inject]` skipped properties declared on a base class** if they were `private` or had a `private set`, even
+  with `Required = true`. They are now injected wherever in the class hierarchy they are declared. Properties
+  that stayed `null` are now set, and an unresolvable `Required` one now throws as documented. (#385)
+
+## [11.0.1] - 2026-12-31
+
+Patch release: bug fixes, no breaking changes.
 
 ### Added
 - A unit test project, `tests/Xunit.Microsoft.DependencyInjection.Tests`, covering fixture disposal,
@@ -15,9 +22,31 @@ No changes to the library or its public API.
   `[Inject]` property injection (#350)
 
 ### Changed
+- Documentation now calls `[Inject]` injection "property injection", describes `TestBedFactoryFixture`
+  as creating service objects (not test classes) with constructor injection, adds a "Common mistakes"
+  note, and states that the standard configuration order is planned to become the default in 12.0
+  (#357)
 - `ParallelFixtureAccessTests` moved from the examples project to the unit test project (#350)
 - The PR pipeline now runs the tests, and in the release pipeline a test failure now stops the package
   from being published (#350)
+
+### Fixed
+- **A disposed fixture returned `null` services.** After `DisposeAsync()`, `GetService<T>()` and the other
+  resolution methods silently built a new, empty container. They now throw `ObjectDisposedException`, however
+  the fixture was disposed. Resolving services from `DisposeAsyncCore()` still works. (#384)
+- **`GetScopedService<T>` returned services that were already disposed.** It disposed its scope before
+  returning, so a scoped `IDisposable` such as a `DbContext` could not be used. The scope now stays alive until
+  the calling test has finished, including the test class's own cleanup, or until the fixture is disposed when
+  no test is running. Each call still gets its own scope. (#353)
+  - Scoped services are now disposed later than before, and asynchronously, so services that only implement
+    `IAsyncDisposable` work too. An exception thrown while disposing one fails the test that requested it.
+  - A test that calls `GetScopedService<T>` several times now holds all of those scopes until it finishes. If a
+    scoped service holds something exclusive, such as a locked file, use `GetAsyncScope()` to release it earlier.
+  - Scopes of a fixture you construct yourself are released when you dispose that fixture.
+  - `TestBedFixture` now implements xUnit.net's `INotifyTestLifecycleAsync`. A fixture that already implements
+    that interface keeps working, but its scopes are released with the fixture rather than after each test.
+  - `TestBedFixture.DisposeAsync()` now runs every cleanup step, including a derived fixture's
+    `Dispose(bool)`, even if an earlier one such as `DisposeAsyncCore()` throws.
 
 ## [11.0.0] - 2026-11-20
 

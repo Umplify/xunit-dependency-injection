@@ -1,7 +1,7 @@
 variables:
   Major: 11
   Minor: 0
-  Revision: 0
+  Revision: 1
   BuildConfiguration: Release
 
 name: $(Major).$(Minor).$(Revision)

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Xunit.v3;
 
 namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 
@@ -8,11 +9,19 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// Derived fixtures register services via <see cref="AddServices"/> and configuration files
 /// via <see cref="GetTestAppSettings"/>.
 /// </summary>
-public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime
+/// <remarks>
+/// The fixture implements <see cref="INotifyTestLifecycleAsync"/> to release the scopes created by
+/// <see cref="GetScopedService{T}(ITestOutputHelper)"/> when a test finishes. A derived fixture that
+/// implements that interface itself replaces this, and its scopes are released with the fixture instead;
+/// implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
+/// </remarks>
+public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync
 {
 	private readonly ServiceCollection _services;
 	private readonly Lock _serviceProviderLock = new();
+	private readonly TestScopeTracker _testScopes = new();
 	private volatile ServiceProvider? _serviceProvider;
+	private volatile bool _disposed;
 	private bool _disposedValue;
 	private bool _disposedAsync;
 	private bool _servicesAdded;
@@ -46,8 +55,10 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// (for example under xUnit.net v4's <c>ParallelMode.All</c>) still builds exactly one container.
 	/// </remarks>
 	/// <param name="testOutputHelper">The test output helper used for logging.</param>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
 	public ServiceProvider GetServiceProvider(ITestOutputHelper testOutputHelper)
 	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
 		if (_serviceProvider is not null)
 		{
 			return _serviceProvider;
@@ -55,6 +66,8 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 
 		lock (_serviceProviderLock)
 		{
+			// Without this, a caller that was waiting while the fixture was disposed would build a new, empty container.
+			ObjectDisposedException.ThrowIf(_disposed, this);
 			if (_serviceProvider is not null)
 			{
 				return _serviceProvider;
@@ -79,6 +92,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <see cref="GetServiceProvider(ITestOutputHelper)"/> does, without requiring a test output helper.
 	/// Loggers created by the container write to the output of whichever test is running when they log.
 	/// </summary>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
 	public ServiceProvider GetServiceProvider()
 		=> GetServiceProvider(TestContext.Current.TestOutputHelper ?? NullTestOutputHelper.Instance);
 
@@ -103,12 +117,23 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		=> GetServiceProvider().CreateAsyncScope();
 
 	/// <summary>
-	/// Resolves a scoped service of type <typeparamref name="T"/> using a new scope.
+	/// Resolves a scoped service of type <typeparamref name="T"/> from a new scope that stays alive until the
+	/// current test finishes (or until the fixture is disposed, when called outside a test).
 	/// </summary>
+	/// <remarks>
+	/// Every call creates its own scope. The scope is disposed after the test class has been disposed, so the
+	/// service can still be used in the test class's own cleanup. Do not keep it for use in a later test.
+	/// This applies to fixtures that xUnit.net creates. The scopes of a fixture you construct yourself are
+	/// released when you dispose that fixture.
+	/// </remarks>
+	/// <param name="testOutputHelper">The test output helper used for logging and provider access.</param>
+	/// <returns>The service, or <see langword="null"/> if it is not registered.</returns>
 	public T? GetScopedService<T>(ITestOutputHelper testOutputHelper)
 	{
 		var serviceProvider = GetServiceProvider(testOutputHelper);
-		using var scope = serviceProvider.CreateScope();
+		var scope = serviceProvider.CreateAsyncScope();
+		// Before resolving, so that whatever a failing resolution has already created is released too.
+		_testScopes.Track(scope);
 		return scope.ServiceProvider.GetService<T>();
 	}
 
@@ -153,7 +178,15 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	public void Dispose()
 	{
 		// Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
-		Dispose(disposing: true);
+		try
+		{
+			Dispose(disposing: true);
+		}
+		finally
+		{
+			// Set last, so that nothing changes for cleanup code in derived fixtures.
+			_disposed = true;
+		}
 		GC.SuppressFinalize(this);
 	}
 
@@ -162,17 +195,35 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	{
 		if (!_disposedAsync)
 		{
-			await DisposeAsyncCore();
-			if (_serviceProvider is not null)
-			{
-				await _serviceProvider.DisposeAsync();
-				_serviceProvider = null;
-			}
-			Dispose();
+			// Scoped services may use singletons while being disposed, so the root provider goes last.
+			// Dispose() is a step too, so a failure before it does not skip a derived fixture's Dispose(bool).
+			await Cleanup.RunAllAsync([DisposeAsyncCore, _testScopes.DisposeAllAsync, DisposeServiceProviderAsync, DisposeSynchronously]);
 			_disposedAsync = true;
 		}
 		GC.SuppressFinalize(this);
 	}
+
+	private ValueTask DisposeSynchronously()
+	{
+		Dispose();
+		return default;
+	}
+
+	private async ValueTask DisposeServiceProviderAsync()
+	{
+		if (_serviceProvider is not null)
+		{
+			await _serviceProvider.DisposeAsync();
+			_serviceProvider = null;
+		}
+	}
+
+	// Implemented explicitly to keep these off the public surface of derived fixtures.
+	ValueTask INotifyTestLifecycleAsync.OnTestStartingAsync(IXunitTest test) => default;
+
+	// xUnit.net calls this after it has disposed the test class instance.
+	ValueTask INotifyTestLifecycleAsync.OnTestFinishedAsync(IXunitTest test)
+		=> _testScopes.DisposeTestScopesAsync(test.UniqueID);
 
 	/// <summary>
 	/// Adds services to the service collection. Called once before building the provider.
@@ -218,14 +269,14 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// When <see langword="false"/> (the default in 10.x) the order is user secrets, then the JSON files
+	/// When <see langword="false"/> (the default in 10.x and 11.x) the order is user secrets, then the JSON files
 	/// from <see cref="GetTestAppSettings"/>, then environment variables, so a value in a JSON file
 	/// overrides the same key in user secrets.
 	/// </para>
 	/// <para>
 	/// Override and return <see langword="true"/> to use the standard .NET order: JSON files, then user
 	/// secrets, then environment variables, so user secrets override the JSON files.
-	/// The standard order is planned to become the default in version 11.0.
+	/// The standard order is planned to become the default in version 12.0.
 	/// </para>
 	/// </remarks>
 	protected virtual bool UseStandardConfigurationPrecedence => false;
@@ -263,7 +314,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	}
 
 	/// <summary>
-	/// Disposes managed resources created by the fixture including the root service provider.
+	/// Disposes managed resources created by the fixture: any remaining test scopes, then the root service provider.
 	/// </summary>
 	protected virtual void Dispose(bool disposing)
 	{
@@ -272,10 +323,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			if (disposing)
 			{
 				// TODO: dispose managed state (managed objects)
-				if (_serviceProvider is not null)
-				{
-					((ServiceProvider)_serviceProvider).Dispose();
-				}
+				Cleanup.RunAll([_testScopes.DisposeAll, () => _serviceProvider?.Dispose()]);
 				_services.Clear();
 			}
 

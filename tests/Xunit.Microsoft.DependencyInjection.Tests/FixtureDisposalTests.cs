@@ -71,6 +71,77 @@ public class FixtureDisposalTests
         Assert.Equal(1, fixture.DisposeAsyncCoreCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UseAfterDisposeAsync_Throws(bool containerWasBuilt)
+    {
+        var fixture = new DisposalTrackingFixture();
+        if (containerWasBuilt)
+        {
+            Assert.NotNull(fixture.GetService<DisposableService>());
+        }
+
+        await fixture.DisposeAsync();
+
+        AssertUnusable(fixture);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UseAfterDispose_Throws(bool containerWasBuilt)
+    {
+        var fixture = new DisposalTrackingFixture();
+        if (containerWasBuilt)
+        {
+            Assert.NotNull(fixture.GetService<DisposableService>());
+        }
+
+        fixture.Dispose();
+
+        AssertUnusable(fixture);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisposeAsyncCore_CanStillResolveServices(bool containerWasBuilt)
+    {
+        var fixture = new ResolvesDuringCleanupFixture();
+        if (containerWasBuilt)
+        {
+            Assert.NotNull(fixture.GetService<DisposableService>());
+        }
+
+        await fixture.DisposeAsync();
+
+        Assert.NotNull(fixture.ResolvedDuringCleanup);
+        Assert.Equal(1, fixture.ResolvedDuringCleanup.DisposeCount);
+    }
+
+    private static void AssertUnusable(TestBedFixture fixture)
+    {
+        var exception = Assert.Throws<ObjectDisposedException>(() => fixture.GetService<DisposableService>());
+        Assert.Contains(nameof(DisposalTrackingFixture), exception.ObjectName);
+        Assert.Throws<ObjectDisposedException>(() => fixture.GetScopedService<DisposableService>(TestContext.Current.TestOutputHelper!));
+        Assert.Throws<ObjectDisposedException>(() => fixture.GetAsyncScope());
+    }
+
+    private sealed class ResolvesDuringCleanupFixture : TestBedFixture
+    {
+        public DisposableService? ResolvedDuringCleanup { get; private set; }
+
+        protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+            => services.AddSingleton<DisposableService>();
+
+        protected override ValueTask DisposeAsyncCore()
+        {
+            ResolvedDuringCleanup = GetService<DisposableService>();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private sealed class DisposalTrackingFixture : TestBedFixture
     {
         public int DisposeAsyncCoreCount { get; private set; }
