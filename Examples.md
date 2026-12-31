@@ -156,7 +156,7 @@ public class CalculatorTests : TestBed<TestProjectFixture>
 ### Available Methods in Traditional Approach
 
 - `_fixture.GetService<T>(_testOutputHelper)` - Gets a service instance
-- `_fixture.GetScopedService<T>(_testOutputHelper)` - Gets a scoped service instance
+- `_fixture.GetScopedService<T>(_testOutputHelper)` - Gets a service from a new scope, disposed when the test finishes
 - `_fixture.GetKeyedService<T>("key", _testOutputHelper)` - Gets a keyed service instance
 - `_fixture.GetAsyncScope(_testOutputHelper)` - Gets an async service scope
 
@@ -256,7 +256,7 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
 ### Available Methods in Property Injection Approach
 
 - `GetService<T>()` - Gets a service instance (no `_testOutputHelper` parameter needed)
-- `GetScopedService<T>()` - Gets a scoped service instance
+- `GetScopedService<T>()` - Gets a service from a new scope, disposed when the test finishes
 - `GetKeyedService<T>("key")` - Gets a keyed service instance
 
 ### Single-Argument Constructor (10.2+)
@@ -646,21 +646,22 @@ public class TransientServiceTests : TestBed<TestProjectFixture>
 
 ### Scoped Services
 
-Same instance within a scope (test):
+Same instance within a scope. Every `GetScopedService<T>()` call creates its own scope, which stays alive until
+the test has finished, including the test class's own cleanup (see `ScopedServiceLifetimeTests.cs`):
 
 ```csharp
-public class ScopedServiceTests : TestBed<TestProjectFixture>
+public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper, ScopedLifetimeFixture fixture)
+    : TestBedWithDI<ScopedLifetimeFixture>(testOutputHelper, fixture)
 {
     [Fact]
-    public void TestScopedServicesAreSameInstanceWithinScope()
-    {
-        var service1 = _fixture.GetScopedService<IScopedService>(_testOutputHelper)!;
-        var service2 = _fixture.GetScopedService<IScopedService>(_testOutputHelper)!;
-
-        Assert.Equal(service1.InstanceId, service2.InstanceId);
-    }
+    public void EachCallReturnsAServiceFromItsOwnScope()
+        => Assert.NotSame(
+            GetScopedService<DisposableScopedService>(),
+            _fixture.GetScopedService<DisposableScopedService>(_testOutputHelper));
 }
 ```
+
+To resolve several services from one scope, create it with `_fixture.GetAsyncScope()` and dispose it yourself.
 
 ### Singleton Services
 
@@ -844,7 +845,7 @@ fixture's root container, so a stateful service is shared by every test using th
 run at the same time. Either resolve per-test state through a scope:
 
 ```csharp
-var scoped = GetScopedService<IScopedService>();   // fresh instance per call
+var scoped = GetScopedService<IScopedService>();   // fresh instance per call, disposed when the test finishes
 ```
 
 ...or opt the class out of parallelization:

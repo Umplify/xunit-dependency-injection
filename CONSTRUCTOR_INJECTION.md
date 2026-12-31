@@ -108,6 +108,8 @@ protected T? GetScopedService<T>()
 protected T? GetKeyedService<T>(string key)
 ```
 
+`GetScopedService<T>()` resolves from a new scope on every call; the scope is disposed when the test finishes.
+
 ```csharp
 [Theory]
 [InlineData(10, 20)]
