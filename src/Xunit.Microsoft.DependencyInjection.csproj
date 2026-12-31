@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -41,7 +41,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Core Microsoft.Extensions dependencies - automatically included for users.
-         DependencyInjection.Abstractions and Options ship in the net11.0 shared framework (NU1510). -->
+         DependencyInjection.Abstractions and Options are not listed: the net11.0 shared framework has them (NU1510),
+         and on net10.0 they come with the packages below. Versions differ per framework, see Directory.Packages.props. -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
@@ -59,8 +60,7 @@
   </ItemGroup>
   <ItemGroup>
 	<None Include="..\README.md" Pack="true" PackagePath="\" />
-  <!-- Explicitly include XML documentation file in package -->
-  <None Include="bin\$(Configuration)\$(TargetFramework)\Xunit.Microsoft.DependencyInjection.xml" Pack="true" PackagePath="\" Condition="Exists('bin\\$(Configuration)\\$(TargetFramework)\\Xunit.Microsoft.DependencyInjection.xml')" />
+	<!-- The XML documentation needs no entry here: pack puts it next to the assembly in each lib/<framework> folder -->
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Abstracts\" />

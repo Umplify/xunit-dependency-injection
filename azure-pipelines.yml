@@ -21,6 +21,13 @@ pool:
 
 steps:
 - script: echo Build Number $(name)
+# The .NET 11 SDK builds both target frameworks, but running the net10.0 tests needs the .NET 10 runtime.
+- task: UseDotNet@2
+  displayName: 'Use .NET 10.0 runtime'
+  inputs:
+    packageType: runtime
+    version: 10.0.x
+    installationPath: $(Agent.ToolsDirectory)/dotnet
 - task: UseDotNet@2
   displayName: 'Use .NET 11.0 sdk'
   inputs:
@@ -56,7 +63,7 @@ steps:
 # xunit.v3 4.x runs on Microsoft Testing Platform, which rejects VSTest options such as the
 # `--logger trx` that this task injects when publishTestResults is left on. Ask MTP for the TRX
 # report directly and publish it in a separate step. MTP names each TRX file after its test
-# assembly, so the projects can share one results directory.
+# assembly and target framework, so all runs can share one results directory.
 # A test failure fails this step, which stops the package from being pushed to nuget.org.
 - task: DotNetCoreCLI@2
   displayName: 'Running tests'
@@ -77,13 +84,21 @@ steps:
     failTaskOnFailedTests: false
     
 - script: echo Started publishing
+# A project with several target frameworks can only be published one framework at a time.
 - task: DotNetCoreCLI@2
-  displayName: 'Publishing'
+  displayName: 'Publishing (net10.0)'
   inputs:
     command: 'publish'
     publishWebProjects: false
     projects: '**/Xunit.Microsoft.DependencyInjection.csproj'
-    arguments: '--configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)'
+    arguments: '--configuration $(BuildConfiguration) --framework net10.0 --output $(Build.ArtifactStagingDirectory)/net10.0'
+- task: DotNetCoreCLI@2
+  displayName: 'Publishing (net11.0)'
+  inputs:
+    command: 'publish'
+    publishWebProjects: false
+    projects: '**/Xunit.Microsoft.DependencyInjection.csproj'
+    arguments: '--configuration $(BuildConfiguration) --framework net11.0 --output $(Build.ArtifactStagingDirectory)/net11.0'
 - script: echo Started dropping
 - task: PublishBuildArtifacts@1
   displayName: 'Dropping'

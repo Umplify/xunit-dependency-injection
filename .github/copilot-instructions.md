@@ -1,4 +1,4 @@
-# Xunit Dependency Injection Library for .NET 11
+# Xunit Dependency Injection Library for .NET 10 and .NET 11
 
 Xunit Dependency Injection is a .NET library that brings Microsoft's dependency injection container to Xunit by leveraging Xunit's fixture pattern. This library enables dependency injection in xUnit tests using familiar Microsoft.Extensions.DependencyInjection patterns. It is published to NuGet, so anything public in `src/` is consumed by other projects.
 
@@ -7,7 +7,7 @@ Xunit Dependency Injection is a .NET library that brings Microsoft's dependency 
 ## Working Effectively
 
 ### Prerequisites
-- .NET 11.0 SDK (the pipelines pin 11.0.100). The repository includes `dotnet-install.sh` if you need to install it.
+- .NET 11.0 SDK (the pipelines pin 11.0.100), which builds both target frameworks, `net10.0` and `net11.0`. Running the `net10.0` tests also needs the .NET 10 runtime. The repository includes `dotnet-install.sh` if you need to install it.
 - The tests use xUnit v3 on Microsoft Testing Platform, which `global.json` opts in to. xUnit v2 APIs and VSTest switches such as `--filter` and `--logger` do not apply.
 
 ### Build and Test Commands
@@ -24,7 +24,7 @@ dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj --configuration Relea
 - **Verify formatting**: `dotnet format src/Xunit.Microsoft.DependencyInjection.sln --verify-no-changes`
 - `src/.editorconfig` uses tabs and CRLF line endings
 - XML documentation is mandatory on public members in `src/`
-- Package versions are pinned in `Directory.Packages.props`, never in a csproj
+- Package versions are pinned in `Directory.Packages.props`, never in a csproj; `Microsoft.Extensions.*` has one version per target framework
 
 ## Understanding Test Patterns
 

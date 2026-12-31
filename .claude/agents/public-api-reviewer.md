@@ -59,10 +59,10 @@ dotnet build src/Xunit.Microsoft.DependencyInjection.csproj -v q 2>&1 | grep CS1
 New or changed public members also need their prose docs updated - see the `docs-sync`
 skill for which documents cover what.
 
-**4. Framework assumptions.** The library targets `net10.0` only and depends on
+**4. Framework assumptions.** The library targets `net10.0` and `net11.0` and depends on
 xUnit **v3** (`xunit.v3.extensibility.core`). Flag anything that reaches for a xUnit v2
 API or an API newer than the pinned `Microsoft.Extensions.*` versions in
-`Directory.Packages.props`.
+`Directory.Packages.props`, which differ per framework. The public surface must be the same on both.
 
 ## Output
 
