@@ -457,8 +457,8 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <returns>
 	/// The options to build the container with, or <see langword="null"/> (the default) to use the
-	/// container's defaults, under which neither validation is performed. In a <see cref="TestBedHostFixture"/>,
-	/// <see langword="null"/> leaves the options to the host.
+	/// container's defaults, under which neither validation is performed. In a <see cref="TestBedHostFixture"/>
+	/// or a fixture for an ASP.NET Core application, <see langword="null"/> leaves the options to the host.
 	/// </returns>
 	protected virtual ServiceProviderOptions? GetServiceProviderOptions() => null;
 

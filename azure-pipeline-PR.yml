@@ -13,11 +13,12 @@ pool:
 
 steps:
 - script: echo Build Number $(name)
-# The .NET 11 SDK builds both target frameworks, but running the net10.0 tests needs the .NET 10 runtime.
+# The .NET 11 SDK builds both target frameworks, but running the net10.0 tests needs the .NET 10 runtimes. This task
+# installs the one of ASP.NET Core only as a part of the SDK. Commands still use the newest SDK, which is the next one.
 - task: UseDotNet@2
-  displayName: 'Use .NET 10.0 runtime'
+  displayName: 'Use .NET 10.0 sdk'
   inputs:
-    packageType: runtime
+    packageType: sdk
     version: 10.0.x
     installationPath: $(Agent.ToolsDirectory)/dotnet
 - task: UseDotNet@2
@@ -33,10 +34,13 @@ steps:
     command: 'restore'
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
+      **/Xunit.Microsoft.DependencyInjection.AspNetCore.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
+      **/examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests.csproj
     feedsToUse: 'select'
 - script: echo Started building the source code
 - task: DotNetCoreCLI@2
@@ -45,10 +49,13 @@ steps:
     command: 'build'
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
+      **/Xunit.Microsoft.DependencyInjection.AspNetCore.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
+      **/examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests.csproj
     arguments: '--configuration $(BuildConfiguration)'
 
 # xunit.v3 4.x runs on Microsoft Testing Platform, which rejects VSTest options such as the
@@ -63,7 +70,9 @@ steps:
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
+      **/examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests.csproj
     arguments: '--configuration $(BuildConfiguration) --report-trx --results-directory $(Agent.TempDirectory)/TestResults'
     publishTestResults: false
 - task: PublishTestResults@2

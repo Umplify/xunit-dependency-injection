@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<LangVersion>latest</LangVersion>
+		<IsPackable>false</IsPackable>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<OutputType>Exe</OutputType>
+		<!-- The documentation quotes this project, so none of our own diagnostics may appear in it -->
+		<WarningsAsErrors>$(WarningsAsErrors);XUDI1001;XUDI1002;XUDI1003</WarningsAsErrors>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="xunit.v3" />
+		<PackageReference Include="xunit.runner.visualstudio">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+		<PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Xunit.Microsoft.DependencyInjection.AspNetCore\Xunit.Microsoft.DependencyInjection.AspNetCore.csproj" />
+		<ProjectReference Include="..\ExampleWebApp\ExampleWebApp.csproj" />
+		<!-- Users of the package get the analyzers with it; a project reference has to ask for them -->
+		<ProjectReference Include="..\..\analyzers\Xunit.Microsoft.DependencyInjection.Analyzers\Xunit.Microsoft.DependencyInjection.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+</Project>
