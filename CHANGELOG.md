@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+No changes to the library or its public API.
+
+### Added
+- A unit test project, `tests/Xunit.Microsoft.DependencyInjection.Tests`, covering fixture disposal,
+  `TestAppSettings` entries without a file name, keyed service resolution, `TestPriorityOrderer` and
+  `[Inject]` property injection (#350)
+
+### Changed
+- `ParallelFixtureAccessTests` moved from the examples project to the unit test project (#350)
+- The PR pipeline now runs the tests, and in the release pipeline a test failure now stops the package
+  from being published (#350)
+
 ## [11.0.0] - 2026-11-20
 
 Major release: retargets the library to .NET 11. The public API is unchanged.

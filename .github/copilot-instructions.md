@@ -28,7 +28,8 @@ Always reference these instructions first and fallback to search or bash command
 - **Navigate to source directory**: `cd /path/to/xunit-dependency-injection/src`
 - **Restore packages**: `dotnet restore` -- takes ~8 seconds. NEVER CANCEL. Set timeout to 30+ seconds.
 - **Build library**: `dotnet build --configuration Release` -- takes ~5.5 seconds. NEVER CANCEL. Set timeout to 30+ seconds.
-- **Build examples**: The build command automatically builds both the main library and example tests.
+- **Build tests**: The build command automatically builds the main library, the unit tests and the example tests.
+- **Run unit tests**: `dotnet test ../tests/Xunit.Microsoft.DependencyInjection.Tests --configuration Release`
 - **Run example tests**: 
   ```bash
   cd ../examples/Xunit.Microsoft.DependencyInjection.ExampleTests
@@ -203,7 +204,7 @@ The project uses Azure Pipelines (not GitHub Actions) for CI/CD:
 - Targets Ubuntu 22.04 build agents
 - Uses .NET 9.0.304 SDK version
 - Publishes to NuGet.org on successful builds
-- Example tests are run as part of the pipeline
+- Unit and example tests are run as part of the pipeline, and a failure blocks publishing
 
 ## Frequently Used Commands Summary
 ```bash
