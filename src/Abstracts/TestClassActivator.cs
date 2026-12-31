@@ -34,6 +34,7 @@ internal sealed class TestClassActivator(ITypeActivator inner) : ITypeActivator
 		// xUnit.net creates fixtures through this method as well. Those are not injected into.
 		if (TestContext.Current is not { Test: { } test, TestClass: IXunitTestClass testClass }
 			|| testClass.Class != constructor.ReflectedType
+			|| !IsOnFor(testClass)
 			|| arguments?.Length != parameters.Length
 			|| !parameters.Where((parameter, index) => HasNoValue(parameter, arguments[index])).Any())
 		{
@@ -47,6 +48,12 @@ internal sealed class TestClassActivator(ITypeActivator inner) : ITypeActivator
 			// Not an error yet: the inner activator may supply what is still missing.
 			(type, missing) => $"{missingArgumentMessageFormatter(type, missing)}. {Explain(type, missing, fixture, reasonForNoFixture)}");
 	}
+
+	/// <summary>
+	/// This activator serves the whole process, which can run the tests of other assemblies too.
+	/// </summary>
+	private static bool IsOnFor(IXunitTestClass testClass)
+		=> testClass.TestCollection.TestAssembly.AssemblyFixtureTypes.Contains(typeof(ConstructorInjectionFixture));
 
 	/// <summary>
 	/// For a parameter it has no value for, xUnit.net passes <see cref="Missing"/>, or the default if there is one.

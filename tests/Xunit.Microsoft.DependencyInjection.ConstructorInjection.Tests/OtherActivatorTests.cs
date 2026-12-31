@@ -53,6 +53,23 @@ public class OtherActivatorTests
         public void Test() => Assert.NotNull(supplier);
     }
 
+    /// <summary>The activator serves the whole process, but the attribute turns the feature on for one assembly.</summary>
+    [Fact]
+    public async Task AssemblyWithoutTheAttribute_InTheSameProcess_IsLeftAlone()
+    {
+        var required = await InnerTestRun.RunAsync(typeof(NeedsOurs), assemblyFixtures: [typeof(AssemblyLevelFixture)]);
+        var optional = await InnerTestRun.RunAsync(typeof(KeepsTheDefault), assemblyFixtures: [typeof(AssemblyLevelFixture)]);
+
+        required.AssertFailedWith("The following constructor parameters did not have matching fixture data: Supplier supplier");
+        optional.AssertPassed();
+    }
+
+    internal class KeepsTheDefault(Supplier? supplier = null)
+    {
+        [Fact]
+        public void Test() => Assert.Null(supplier);
+    }
+
     [Fact]
     public async Task SecondRunInTheSameProcess_DoesNotInstallOursAgain()
     {
