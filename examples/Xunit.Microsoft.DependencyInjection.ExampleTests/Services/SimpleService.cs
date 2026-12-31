@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Options = Xunit.Microsoft.DependencyInjection.ExampleTests.Services.Options;
 
 namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 
@@ -8,9 +9,9 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 public class SimpleService
 {
     private readonly ICalculator _calculator;
-    private readonly Services.Options _options;
+    private readonly Options _options;
 
-    public SimpleService(ICalculator calculator, IOptions<Services.Options> options)
+    public SimpleService(ICalculator calculator, IOptions<Options> options)
     {
         _calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
