@@ -15,6 +15,10 @@ No changes to the library or its public API.
   `[Inject]` property injection (#350)
 
 ### Changed
+- Documentation now calls `[Inject]` injection "property injection", describes `TestBedFactoryFixture`
+  as creating service objects (not test classes) with constructor injection, adds a "Common mistakes"
+  note, and states that the standard configuration order is planned to become the default in 12.0
+  (#357)
 - `ParallelFixtureAccessTests` moved from the examples project to the unit test project (#350)
 - The PR pipeline now runs the tests, and in the release pipeline a test failure now stops the package
   from being published (#350)

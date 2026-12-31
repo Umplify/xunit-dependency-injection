@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 
 /// <summary>
-/// Enhanced test bed that supports dependency injection through constructor parameters
+/// Enhanced test bed that supports property injection through <see cref="InjectAttribute"/>
 /// while maintaining compatibility with the existing fixture-based approach.
 /// </summary>
 /// <typeparam name="TFixture">The fixture type derived from TestBedFixture</typeparam>
@@ -11,7 +11,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	where TFixture : TestBedFixture
 {
 	/// <summary>
-	/// Initializes the test bed and performs property injection for members marked with <see cref="InjectAttribute"/>.
+	/// Initializes the test bed and performs property injection for properties marked with <see cref="InjectAttribute"/>.
 	/// </summary>
 	/// <param name="testOutputHelper">The xUnit test output helper.</param>
 	/// <param name="fixture">The fixture instance supplying services.</param>
@@ -34,7 +34,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 		InjectDependencies();
 
 	/// <summary>
-	/// Injects dependencies into properties marked with [Inject] attribute or constructor parameters
+	/// Injects dependencies into properties marked with [Inject] attribute
 	/// </summary>
 	private void InjectDependencies()
 	{

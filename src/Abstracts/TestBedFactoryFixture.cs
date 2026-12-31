@@ -3,12 +3,13 @@ using System.Reflection;
 namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 
 /// <summary>
-/// Base class for test fixtures that support creating test instances with constructor injection
+/// Base class for test fixtures that can create service objects with constructor injection from the
+/// fixture's container. It does not create test classes.
 /// </summary>
 public abstract class TestBedFactoryFixture : TestBedFixture
 {
 	/// <summary>
-	/// Creates an instance of type T with constructor dependency injection
+	/// Creates a service object of type T, resolving its constructor parameters from the fixture's container
 	/// </summary>
 	/// <typeparam name="T">The type to create</typeparam>
 	/// <param name="testOutputHelper">The test output helper</param>
@@ -22,7 +23,7 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	}
 
 	/// <summary>
-	/// Creates an instance of the specified type with constructor dependency injection
+	/// Creates a service object of the specified type, resolving its constructor parameters from the fixture's container
 	/// </summary>
 	/// <param name="testType">The type to create</param>
 	/// <param name="testOutputHelper">The test output helper</param>

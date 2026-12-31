@@ -1,13 +1,17 @@
-# Constructor Dependency Injection
+<a id="constructor-dependency-injection"></a>
 
-This document describes the new constructor dependency injection capabilities added to the xUnit Dependency Injection framework while maintaining full backward compatibility with the existing fixture-based approach.
+# Property injection and factory-created services
+
+This document describes property injection into test classes and the factory fixture that creates service objects. Both are fully backward compatible with the existing fixture-based approach.
+
+Constructor injection into test classes is not available. It is planned in [#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
 
 ## Overview
 
 The framework now supports two approaches for dependency injection:
 
 1. **Traditional Fixture-Based Approach** (existing) - Access services via `_fixture.GetService<T>(_testOutputHelper)`
-2. **Constructor Dependency Injection** (new) - Inject services directly into test class properties during construction
+2. **Property Injection** - Set `[Inject]` properties on the test class while it is being constructed
 
 ## Property Injection with TestBedWithDI
 
@@ -27,17 +31,20 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     public PropertyInjectionTests(ITestOutputHelper testOutputHelper, TestProjectFixture fixture)
         : base(testOutputHelper, fixture)
     {
-        // Dependencies are automatically injected after base constructor completes
+        // The base constructor has already set the [Inject] properties here
     }
 
     [Fact]
     public async Task TestCalculatorThroughPropertyInjection()
     {
-        // Dependencies are already available - no need to call _fixture methods
+        // Arrange - dependencies are already injected via properties
         Assert.NotNull(Calculator);
         Assert.NotNull(Options);
 
+        // Act
         var result = await Calculator.AddAsync(5, 3);
+
+        // Assert
         var expected = Options.Value.Rate * (5 + 3);
         Assert.Equal(expected, result);
     }
@@ -90,8 +97,11 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     [Fact]
     public void TestKeyedServicesThroughPropertyInjection()
     {
+        // Arrange - keyed services are already injected via properties
         Assert.NotNull(PorscheCarMaker);
         Assert.NotNull(ToyotaCarMaker);
+
+        // Assert
         Assert.Equal("Porsche", PorscheCarMaker.Manufacturer);
         Assert.Equal("Toyota", ToyotaCarMaker.Manufacturer);
     }
@@ -113,7 +123,7 @@ protected T? GetKeyedService<T>(string key)
 [InlineData(10, 20)]
 public async Task TestConvenienceMethodsStillWork(int x, int y)
 {
-    // These methods are available without needing _fixture
+    // Demonstrate that convenience methods from the base class still work
     var calculator = GetService<ICalculator>();
     var options = GetService<IOptions<Options>>();
     var porsche = GetKeyedService<ICarMaker>("Porsche");
@@ -121,14 +131,34 @@ public async Task TestConvenienceMethodsStillWork(int x, int y)
     Assert.NotNull(calculator);
     Assert.NotNull(options);
     Assert.NotNull(porsche);
+
+    var result = await calculator.AddAsync(x, y);
+    var expected = options.Value.Rate * (x + y);
+    Assert.Equal(expected, result);
 }
 ```
 
-## Factory-Based Constructor Injection (Experimental)
+## Common mistakes
 
-For true constructor injection, use `TestBedFactoryFixture` with the factory pattern:
+- **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
+- **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
+  A property without one is skipped silently, even with `Required = true`.
+- **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
+  `TestBed<TFixture>` the attribute is ignored and the property is never set.
+
+<a id="factory-based-constructor-injection-experimental"></a>
+
+## Factory-created service objects (Experimental)
+
+`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
+fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
+does not create test classes: constructor injection into test classes is not available and is planned in
+[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
 
 ### Setup
+
+The classes that `CreateTestInstance<T>` creates do not have to be registered; their constructor
+parameters do.
 
 ```csharp
 public class FactoryTestProjectFixture : TestBedFactoryFixture
@@ -138,7 +168,12 @@ public class FactoryTestProjectFixture : TestBedFactoryFixture
         .AddTransient<ICalculator, Calculator>()
         .AddKeyedTransient<ICarMaker, Porsche>("Porsche")
         .AddKeyedTransient<ICarMaker, Toyota>("Toyota")
-        .AddTransient<SimpleService>(); // Register classes that need constructor injection
+        .Configure<Services.Options>(config => configuration?.GetSection("Options").Bind(config));
+
+    protected override IEnumerable<TestAppSettings> GetTestAppSettings()
+    {
+        yield return new() { Filename = "appsettings.json", IsOptional = false };
+    }
 }
 ```
 
@@ -147,14 +182,24 @@ public class FactoryTestProjectFixture : TestBedFactoryFixture
 ```csharp
 public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixture>
 {
-    [Fact]
-    public async Task TestConstructorInjectionViaFactory()
+    public FactoryConstructorInjectionTests(ITestOutputHelper testOutputHelper, FactoryTestProjectFixture fixture)
+        : base(testOutputHelper, fixture)
     {
-        // Create instances with constructor injection
+    }
+
+    [Fact]
+    public async Task TestSimpleConstructorInjectionViaFactory()
+    {
+        // Arrange - Test without keyed services first
         var simpleService = _fixture.CreateTestInstance<SimpleService>(_testOutputHelper);
-        
+
+        // Act
         var result = await simpleService.CalculateAsync(10, 5);
-        Assert.True(result > 0);
+        var rate = simpleService.GetRate();
+
+        // Assert
+        var expected = rate * (10 + 5);
+        Assert.Equal(expected, result);
     }
 }
 ```
@@ -165,9 +210,9 @@ public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixtur
 public class SimpleService
 {
     private readonly ICalculator _calculator;
-    private readonly Options _options;
+    private readonly Services.Options _options;
 
-    public SimpleService(ICalculator calculator, IOptions<Options> options)
+    public SimpleService(ICalculator calculator, IOptions<Services.Options> options)
     {
         _calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -177,6 +222,8 @@ public class SimpleService
     {
         return await _calculator.AddAsync(x, y);
     }
+
+    public int GetRate() => _options.Rate;
 }
 ```
 
@@ -187,14 +234,31 @@ Use the `[FromKeyedService("key")]` attribute for keyed service constructor para
 ```csharp
 public class CalculatorService
 {
-    public CalculatorService(
+    private readonly ICalculator _calculator;
+    private readonly Options _options;
+    private readonly ICarMaker _porsche;
+    private readonly ICarMaker _toyota;
+
+    internal CalculatorService(
         ICalculator calculator,
         IOptions<Options> options,
         [FromKeyedService("Porsche")] ICarMaker porsche,
         [FromKeyedService("Toyota")] ICarMaker toyota)
     {
-        // Constructor injection with keyed services
+        _calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
+        _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        _porsche = porsche ?? throw new ArgumentNullException(nameof(porsche));
+        _toyota = toyota ?? throw new ArgumentNullException(nameof(toyota));
     }
+
+    public async Task<int> CalculateAsync(int x, int y)
+    {
+        return await _calculator.AddAsync(x, y);
+    }
+
+    public string GetPorscheInfo() => $"Manufacturer: {_porsche.Manufacturer}";
+    public string GetToyotaInfo() => $"Manufacturer: {_toyota.Manufacturer}";
+    public int GetRate() => _options.Rate;
 }
 ```
 
@@ -225,7 +289,7 @@ You can migrate existing tests gradually:
 - ✅ Works perfectly with xUnit lifecycle
 
 ### Factory Approach
-- ✅ True constructor injection for service classes
+- ✅ Constructor injection for the service objects it creates
 - ✅ Works for regular services and additional parameters
 - ⚠️ Keyed services support is experimental
 - ⚠️ More complex setup required
