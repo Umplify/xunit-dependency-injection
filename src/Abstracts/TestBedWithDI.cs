@@ -47,6 +47,9 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	{
 		var derivedType = GetType();
 
+		// If constructor parameters were injected, the test has a scope by now, and a test uses only one.
+		_testScope = _fixture.FindTestScope(_test);
+
 		// Inject dependencies into properties marked with [Inject] attribute
 		InjectProperties(derivedType);
 	}

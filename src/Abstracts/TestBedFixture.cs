@@ -261,12 +261,30 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	internal ValueTask ReleaseTestScopesAsync(object test) => _testScopes.DisposeTestScopesAsync(test);
 
 	/// <summary>
+	/// Does the same as <see cref="ReleaseTestScopesAsync"/> for every test of a test case.
+	/// </summary>
+	internal ValueTask ReleaseTestCaseScopesAsync(ITestCase testCase) => _testScopes.DisposeTestCaseScopesAsync(testCase);
+
+	/// <summary>
 	/// The services of the one scope that belongs to a test, which is created on first use.
 	/// </summary>
 	/// <param name="test">The test, as given by <see cref="TestScopeTracker.CurrentTest"/>.</param>
 	/// <param name="testOutputHelper">The test output helper used for logging and provider access.</param>
 	internal IServiceProvider GetTestScope(object test, ITestOutputHelper testOutputHelper)
 		=> _testScopes.GetOrCreateSharedScope(test, GetServiceProvider(testOutputHelper)).ServiceProvider;
+
+	/// <summary>
+	/// The same as <see cref="GetTestScope"/>, but for a new instance of the test class. If the test runs again without
+	/// having released its scope, the new instance does not get the old one.
+	/// </summary>
+	internal IServiceProvider StartTestScope(object test, ITestOutputHelper testOutputHelper)
+		=> _testScopes.StartSharedScope(test, GetServiceProvider(testOutputHelper)).ServiceProvider;
+
+	/// <summary>
+	/// The services of the scope that belongs to a test, or <see langword="null"/> if nothing has asked for it yet.
+	/// </summary>
+	/// <param name="test">The test, as given by <see cref="TestScopeTracker.CurrentTest"/>.</param>
+	internal IServiceProvider? FindTestScope(object test) => _testScopes.FindSharedScope(test)?.ServiceProvider;
 
 	/// <summary>
 	/// The same as <see cref="GetTestScope"/>, or <see langword="null"/> if <see cref="UsePerTestScope"/> is off.

@@ -1,0 +1,9 @@
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Xunit.Microsoft.DependencyInjection.Abstracts;
+global using Xunit.Microsoft.DependencyInjection.Attributes;
+global using Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests.Fixtures;
+global using Xunit.Microsoft.DependencyInjection.Tests;
+global using Xunit.Microsoft.DependencyInjection.Tests.Fixtures;
+global using Xunit.Sdk;
+global using Xunit.v3;

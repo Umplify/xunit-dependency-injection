@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- A project of its own, because constructor injection is turned on for a whole assembly. The other test project
+	     leaves it off, and checks that nothing changes there. -->
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<LangVersion>latest</LangVersion>
+		<IsPackable>false</IsPackable>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="xunit.v3" />
+		<PackageReference Include="xunit.runner.visualstudio">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+		<PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+		<!-- Other xUnit.net extensions, to check that they work together with ours -->
+		<PackageReference Include="xRetry.v3" />
+		<PackageReference Include="Xunit.Combinatorial" />
+		<PackageReference Include="Xunit.StaFact" />
+	</ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\Xunit.Microsoft.DependencyInjection.Tests\InnerTestRun.cs" Link="Shared\InnerTestRun.cs" />
+		<Compile Include="..\Xunit.Microsoft.DependencyInjection.Tests\Fixtures\RecordingFixtures.cs" Link="Shared\RecordingFixtures.cs" />
+		<Compile Include="..\Xunit.Microsoft.DependencyInjection.Tests\Fixtures\ScopedFixture.cs" Link="Shared\ScopedFixture.cs" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\Xunit.Microsoft.DependencyInjection.csproj" />
+		<!-- Users of the package get the analyzers with it; a project reference has to ask for them -->
+		<ProjectReference Include="..\..\analyzers\Xunit.Microsoft.DependencyInjection.Analyzers\Xunit.Microsoft.DependencyInjection.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+</Project>

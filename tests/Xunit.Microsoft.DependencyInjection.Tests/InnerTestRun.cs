@@ -38,12 +38,19 @@ internal sealed class InnerTestRun
 
     public int NextServiceNumber() => Interlocked.Increment(ref _services);
 
-    public static async Task<InnerTestRun> RunAsync(Type testClass, ParallelMode parallelMode = ParallelMode.Collections)
+    /// <summary>Runs the tests of one class.</summary>
+    /// <param name="testClass">The class.</param>
+    /// <param name="parallelMode">Whether the tests of the class run in parallel.</param>
+    /// <param name="assemblyFixtures">The assembly fixtures, or <see langword="null"/> for those of this assembly.</param>
+    public static async Task<InnerTestRun> RunAsync(
+        Type testClass, ParallelMode parallelMode = ParallelMode.Collections, Type[]? assemblyFixtures = null)
     {
         var run = new InnerTestRun();
         _current.Value = run;
 
-        var assembly = new XunitTestAssembly(Assembly.GetExecutingAssembly(), configFilePath: null);
+        IXunitTestAssembly assembly = assemblyFixtures is null
+            ? new XunitTestAssembly(Assembly.GetExecutingAssembly(), configFilePath: null)
+            : new AssemblyWithOtherFixtures(assemblyFixtures);
         var configuration = new TestAssemblyConfiguration
         {
             MaxParallelThreads = 16,
@@ -66,6 +73,14 @@ internal sealed class InnerTestRun
         Assert.Empty(run._errors);
         return run;
     }
+
+#pragma warning disable xUnit3001 // An inner run does not serialize anything.
+    private sealed class AssemblyWithOtherFixtures(Type[] assemblyFixtures)
+        : XunitTestAssembly(Assembly.GetExecutingAssembly(), configFilePath: null), IXunitTestAssembly
+    {
+        IReadOnlyCollection<Type> IXunitTestAssembly.AssemblyFixtureTypes => assemblyFixtures;
+    }
+#pragma warning restore xUnit3001
 
     private sealed class Sink(InnerTestRun run) : IMessageSink
     {

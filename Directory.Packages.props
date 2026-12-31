@@ -40,6 +40,10 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <!-- Only to replace the vulnerable 9.0.6 that the analyzer testing package brings in -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+    <!-- Other xUnit extensions. Only used in tests, to check that constructor injection works together with them -->
+    <PackageVersion Include="xRetry.v3" Version="1.0.0" />
+    <PackageVersion Include="Xunit.Combinatorial" Version="2.1.43" />
+    <PackageVersion Include="Xunit.StaFact" Version="4.0.24" />
     <!-- Development and build tools -->
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />

@@ -51,6 +51,30 @@ internal sealed class TestScopeTracker
 	}
 
 	/// <summary>
+	/// Creates a new scope for everything resolved for a test from now on. If the test has one already, that one is
+	/// still released with the test, but no longer used.
+	/// </summary>
+	public AsyncServiceScope StartSharedScope(object test, ServiceProvider root)
+	{
+		lock (_lock)
+		{
+			GetOrAddTest(test).Shared = null;
+			return GetOrCreateSharedScope(test, root);
+		}
+	}
+
+	/// <summary>
+	/// Returns the scope that everything resolved for a test shares, or <see langword="null"/> if it does not exist.
+	/// </summary>
+	public AsyncServiceScope? FindSharedScope(object test)
+	{
+		lock (_lock)
+		{
+			return _scopesByTest.GetValueOrDefault(test)?.Shared;
+		}
+	}
+
+	/// <summary>
 	/// Disposes the scopes of one test, newest first. Every scope is disposed even if another one fails.
 	/// Does nothing if they have been disposed already.
 	/// </summary>
@@ -65,6 +89,19 @@ internal sealed class TestScopeTracker
 			}
 		}
 		return Cleanup.RunAllAsync(Enumerable.Reverse(scopes.All).Select(scope => (Func<ValueTask>)scope.DisposeAsync));
+	}
+
+	/// <summary>
+	/// Does the same as <see cref="DisposeTestScopesAsync"/> for every test of a test case.
+	/// </summary>
+	public ValueTask DisposeTestCaseScopesAsync(ITestCase testCase)
+	{
+		ITest[] tests;
+		lock (_lock)
+		{
+			tests = [.. _scopesByTest.Keys.OfType<ITest>().Where(test => ReferenceEquals(test.TestCase, testCase))];
+		}
+		return Cleanup.RunAllAsync(tests.Select(test => (Func<ValueTask>)(() => DisposeTestScopesAsync(test))));
 	}
 
 	/// <summary>
