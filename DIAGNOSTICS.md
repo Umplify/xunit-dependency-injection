@@ -40,8 +40,8 @@ The analyzers also run in projects that get the package indirectly, for example 
 
 **Severity:** Warning
 
-The library sets `[Inject]` properties through their setter. It skips a property without one, even with
-`Required = true`, so this property is always `null`:
+The library sets `[Inject]` properties through their setter. It skips a property without one, although
+`[Inject]` is required, so this property is always `null`:
 
 ```csharp
 [Inject] public ICalculator? Calculator { get; }   // XUDI1001

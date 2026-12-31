@@ -118,8 +118,8 @@ using Xunit.Microsoft.DependencyInjection.Attributes;
 [Collection("Dependency Injection")]
 public class MyTests(MyTestFixture fixture) : TestBedWithDI<MyTestFixture>(fixture)
 {
-    [Inject(Required = true)] private IMyService MyService { get; set; } = null!;
-    [Inject(Required = true)] private IMyScopedService MyScopedService { get; set; } = null!;
+    [Inject] private IMyService MyService { get; set; } = null!;
+    [Inject] private IMyScopedService MyScopedService { get; set; } = null!;
 
     [Fact]
     public async Task TestMyService()
@@ -165,42 +165,45 @@ Everything else is a virtual method with a sensible default, overridden only whe
 protected virtual IEnumerable<TestAppSettings> GetTestAppSettings();  // JSON files to load; default: none
 protected virtual ValueTask InitializeAsyncCore();                    // async setup before the container is built; default: no-op
 protected virtual ValueTask DisposeAsyncCore();                       // async cleanup of fixture-owned resources; default: no-op
-protected virtual bool UseStandardConfigurationPrecedence { get; }    // json < user secrets < env (from 10.2); default: false
-protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation (from 10.2); default: null
-protected virtual bool UsePerTestScope { get; }                       // a service scope for each test (preview, from 11.1); default: false, in TestBedHostFixture true
+protected virtual bool UseStandardConfigurationPrecedence { get; }    // json < user secrets < env; default: true (false before 12.0)
+protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation; default: ValidateScopes = true (null before 12.0, and in TestBedHostFixture)
+protected virtual bool UsePerTestScope { get; }                       // a service scope for each test; default: true (false before 12.0)
 ```
 
 #### Validating the container
 
-Override `GetServiceProviderOptions()` to turn on the container's own checks. With `ValidateScopes`,
-resolving a scoped service from the root provider throws instead of silently creating a long-lived
-instance; with `ValidateOnBuild`, missing dependencies are reported when the container is built.
-Both are off by default.
+Override `GetServiceProviderOptions()` to choose the container's own checks. With `ValidateScopes`, which is
+on by default from 12.0, resolving a scoped service from the root provider throws instead of silently creating
+a long-lived instance; with `ValidateOnBuild`, missing dependencies are reported when the container is built.
+The options you return replace the default ones, so set both:
 
 ```csharp
 protected override ServiceProviderOptions? GetServiceProviderOptions()
     => new() { ValidateScopes = true, ValidateOnBuild = true };
 ```
 
-With `ValidateScopes` on, resolve scoped services through a scope (`GetAsyncScope()`) rather than
-`GetService<T>()`. See `ServiceProviderOptionsTests.cs` in the examples project. `[Inject]` cannot provide
-scoped services either, unless the fixture also gives [each test its own scope](#a-scope-for-each-test-preview).
-[Constructor injection](#constructor-injection-into-test-classes-preview) can.
+With `ValidateScopes` on, methods of the fixture that use the root container, such as `_fixture.GetService<T>()`,
+refuse scoped services. Use `_fixture.GetScopedService<T>()` or `_fixture.GetAsyncScope()` for those. `[Inject]` can
+provide them, because each test has [its own scope](#a-scope-for-each-test). [Scopes are validated](#scopes-are-validated)
+explains the errors and how to turn the check off. See `ScopeValidationTests.cs` and `ServiceProviderOptionsTests.cs` in
+the examples project.
 
-#### A scope for each test (preview)
+<a id="a-scope-for-each-test-preview"></a>
 
-By default `[Inject]` properties come from the fixture's root container, so all tests that share the fixture
-also share its scoped services. From 11.1 a fixture can give each test its own service scope instead:
+#### A scope for each test
+
+From 12.0 each test has its own service scope by default. A fixture can turn that off, so that its tests share the scoped
+services in its root container, as in 11.x:
 
 ```csharp
-protected override bool UsePerTestScope => true;
+protected override bool UsePerTestScope => false;
 ```
 
-| Resolved through | Default | With `UsePerTestScope` |
-| ---------------- | ------- | ---------------------- |
-| `[Inject]`, and `GetService<T>()`, `GetKeyedService<T>()` and `ResolveService()` of `TestBedWithDI` | root container | the test's scope |
+| Resolved through | Default | With `UsePerTestScope => false` |
+| ---------------- | ------- | ------------------------------- |
+| `[Inject]`, and `GetService<T>()`, `GetKeyedService<T>()` and `ResolveService()` of `TestBedWithDI` | the test's scope | root container |
 | `GetScopedService<T>()` | a new scope per call | a new scope per call |
-| Any other method called on the fixture, such as `_fixture.GetService<T>()` | unchanged | unchanged |
+| Any other method called on the fixture, such as `_fixture.GetService<T>()` | root container, which refuses scoped services | root container, which provides them |
 
 Everything injected into one test sees the same scoped instances, and the next test gets new ones. Each row of a
 theory is a test of its own. The scope is disposed after the test class has been disposed, so the test class can
@@ -208,11 +211,13 @@ still use its services for cleanup. A service that fails to dispose fails the te
 abandons it while it is still running, and its scope is disposed at that point. If you construct a fixture yourself,
 its scopes are released when you dispose it.
 
+Xunit.StaFact reports only the end of a test case, so the scope of such a test is disposed then. Usually that is the same,
+but rows of a theory that are not listed before the run share a test case, and their scopes are disposed together.
+
 A test class that uses [constructor injection](#constructor-injection-into-test-classes-preview) gets the test's
 scope whatever `UsePerTestScope` says.
 
-This is a preview: it may change in any 11.x release. It is planned to become the default in 12.0. See
-`PerTestScopeTests.cs` in the examples project.
+See `PerTestScopeTests.cs` in the examples project.
 
 Use `DisposeAsyncCore()` to clean up fixture-owned resources (for example, files, sockets, or external clients created by the fixture). Service cleanup for dependencies resolved from the DI container is handled by the framework during async teardown.
 
@@ -230,17 +235,15 @@ protected override void AddUserSecrets(IConfigurationBuilder configurationBuilde
 
 ##### Which source wins
 
-By default the fixture adds user secrets *before* the JSON files from `GetTestAppSettings()`, so a key
-in `appsettings.json` overrides the same key in user secrets; environment variables override both.
-This is the reverse of the usual .NET order. From 10.2 a fixture can opt in to the standard order -
-JSON files, then user secrets, then environment variables:
+From 12.0 the fixture uses the standard .NET order by default: the JSON files from `GetTestAppSettings()`, then
+user secrets, then environment variables. Each overrides the ones before it. Before 12.0 the JSON files
+overrode user secrets. A fixture can go back to that order:
 
 ```csharp
-protected override bool UseStandardConfigurationPrecedence => true;
+protected override bool UseStandardConfigurationPrecedence => false;
 ```
 
-The standard order is planned to become the default in 12.0. See `ConfigurationPrecedenceTests.cs`
-in the examples project.
+See `ConfigurationPrecedenceTests.cs` in the examples project.
 
 ### Access the wired up services
 
@@ -313,7 +316,7 @@ parameter and the fixture.
 - **Fixture.** The services come from the `TFixture` of `TestBed<TFixture>` or `TestBedWithDI<TFixture>`, or from the
   fixture that the constructor takes, or else from the nearest one: class, collection, then assembly.
 - **Lifetime.** Each test has its own scope, which is disposed after the test class, as described in
-  [A scope for each test](#a-scope-for-each-test-preview). `[Inject]` properties and `GetService<T>()` of the same test
+  [A scope for each test](#a-scope-for-each-test). `[Inject]` properties and `GetService<T>()` of the same test
   class use that scope too.
 - **Existing test classes** keep working, with one difference: an optional constructor parameter whose service is
   registered now gets that service instead of its default, and the test then uses its own scope. Projects without
@@ -433,20 +436,19 @@ public class MinimalConstructorTests(TestProjectFixture fixture) : TestBedWithDI
 
 ### Required Properties
 
-By default, `[Inject]` leaves a property `null` if the service cannot be resolved, and the test
-then fails later with a `NullReferenceException`. Set `Required = true` to fail when the test class is
-created instead, with a message that names the property, the service and the fixture:
+From 12.0, a test class with an `[Inject]` property whose service cannot be resolved fails when it is created, with a
+message that names the property, the service and the fixture:
+
+```
+Cannot inject required property NeedsUnregisteredService.Service: IUnregisteredService is not registered in TestProjectFixture. If the test can do without it, set Required = false on [Inject].
+```
+
+If the test can do without the service, set `Required = false`. The property then keeps its initial value, normally
+`null`, as it did by default before 12.0:
 
 ```csharp
-[Inject(Required = true)]
-private ICalculator? Calculator { get; set; }
-
-[Inject("Porsche", Required = true)]
-private ICarMaker? Porsche { get; set; }
-```
-
-```
-Cannot inject required property NeedsUnregisteredService.Service: IUnregisteredService is not registered in TestProjectFixture.
+[Inject(Required = false)]
+private IUnregisteredService? Service { get; set; }
 ```
 
 See `RequiredInjectionTests.cs` in the examples project.
@@ -489,7 +491,7 @@ protected T? GetKeyedService<T>(string key)
 
 - **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
 - **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
-  A property without one is skipped, even with `Required = true` (`XUDI1001`).
+  A property without one is skipped, although it is required (`XUDI1001`).
 - **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
   `TestBed<TFixture>` the attribute is ignored and the property is never set (`XUDI1002`).
 
@@ -699,10 +701,10 @@ service has `HostOptions.ShutdownTimeout` (30 seconds by default) to stop. If it
 registrations when it builds the container, and does not resolve scoped services from the root container. Override
 `GetServiceProviderOptions()` to change what is checked.
 
-**Scopes.** Unlike in other fixtures, [`UsePerTestScope`](#a-scope-for-each-test-preview) is `true` by default, so each
-test has its own scope for `[Inject]` properties and the `GetService<T>()` of `TestBedWithDI`. Methods called on the
-fixture itself, such as `_fixture.GetService<T>()`, use the root container, which refuses scoped services in
-`Development`. Use `_fixture.GetScopedService<T>()` for those.
+**Scopes.** As in other fixtures, [each test has its own scope](#a-scope-for-each-test) for `[Inject]` properties and the
+`GetService<T>()` of `TestBedWithDI`. Methods called on the fixture itself, such as `_fixture.GetService<T>()`, use the
+root container, which refuses scoped services in `Development`. Use `_fixture.GetScopedService<T>()` for those. If you
+turn `UsePerTestScope` off, the host still validates scopes, unless `GetServiceProviderOptions()` returns other options.
 
 **Configuration.** Each of these overrides the ones before it:
 
@@ -726,6 +728,111 @@ fixture itself, such as `_fixture.GetService<T>()`, use the root container, whic
 
 **Limits.** `UseStandardConfigurationPrecedence` is always `true` and cannot be overridden. The container must be the
 default one: if `ConfigureHost` plugs in another, such as Autofac, the initialization fails with a message that says so.
+
+## Migrating to 12.0
+
+Version 12.0 changes four defaults. Nothing was removed, so your code still compiles, but tests that relied on the old
+defaults can fail. Each default has its own opt-out, which brings back what 11.x did.
+
+| New default | What you may see | Opt-out |
+| ----------- | ---------------- | ------- |
+| [`[Inject]` is required](#inject-is-required) | `Cannot inject required property ...` | `[Inject(Required = false)]` on the property |
+| [Each test has its own scope](#each-test-has-its-own-scope) | State from an earlier test is missing | `UsePerTestScope => false` in the fixture |
+| [Scopes are validated](#scopes-are-validated) | `Cannot resolve scoped service ... from root provider`, `Cannot consume scoped service ... from singleton ...` | `ValidateScopes = false` in the fixture |
+| [User secrets override JSON files](#user-secrets-override-json-files) | A setting has another value | `UseStandardConfigurationPrecedence => false` in the fixture |
+
+To upgrade first and fix later, turn the last three off in a base class for your fixtures:
+
+```csharp
+public abstract class MyFixtureBase : TestBedFixture
+{
+    protected override bool UsePerTestScope => false;                     // also turns the validation of scopes off
+    protected override bool UseStandardConfigurationPrecedence => false;
+}
+```
+
+Fixtures derived from `TestBedHostFixture` already had the last three, so of these only `[Inject]` changes for them.
+
+One more change has no opt-out. If a fixture implements `INotifyTestLifecycleAsync` itself, some services from
+`GetScopedService<T>()` lasted until the fixture was disposed. They are now
+[disposed after the test case](#fixtures-can-hook-the-test-lifecycle).
+
+### `[Inject]` is required
+
+**Symptom.** Creating the test class fails, where the property used to stay `null`:
+
+```
+Cannot inject required property MyTests.Service: IMyService is not registered in MyTestFixture. If the test can do without it, set Required = false on [Inject].
+```
+
+**Fix.** Register the service in the fixture. If the message says that resolving it failed, the end of the message has the
+reason, for example a dependency that is not registered.
+
+**Opt-out.** `[Inject(Required = false)]`, or `[Inject("key", Required = false)]`, where the test handles `null`.
+
+### Each test has its own scope
+
+`[Inject]` properties and the `GetService<T>()`, `GetKeyedService<T>()` and `ResolveService()` of `TestBedWithDI` resolve
+from [a scope that belongs to the test](#a-scope-for-each-test). Scoped services keep working there without a change.
+
+**Symptom.** State that one test leaves in a scoped service, such as rows in a `DbContext`, is gone in the next test of the
+class. This is intended, and no error message can point to it: typically an ordered test fails because it does not find
+what an earlier one has created. Scoped services, and transient ones that are disposable, are now disposed after each
+test. A test that keeps one for later, for example in the fixture, gets an `ObjectDisposedException`.
+
+**Fix.** Create the state in each test. If tests should share it, keep it in a singleton or in the fixture.
+
+**Opt-out.** Let all tests of the fixture share its scoped services again. This also turns the validation of scopes off,
+because the root container would otherwise refuse scoped services:
+
+```csharp
+protected override bool UsePerTestScope => false;
+```
+
+### Scopes are validated
+
+The container refuses to resolve a scoped service where it would live as long as the fixture. In 11.x it did that silently.
+A service that needs a scoped service, directly or not, is refused as well. `DbContext` and `IOptionsSnapshot<T>` are
+scoped.
+
+**Symptom.** An `InvalidOperationException`. The library adds to the message of the container what to do, and keeps the
+original as the inner exception. In code that uses the `ServiceProvider` itself, for example
+`_fixture.GetServiceProvider().GetService<T>()`, you see only the message of the container.
+
+| Message of the container | Reason | Fix |
+| ------------------------ | ------ | --- |
+| `Cannot resolve scoped service 'X' from root provider`, or `Cannot resolve 'Y' from root provider because it requires scoped service 'X'` | Methods of the fixture, such as `_fixture.GetService<T>()`, use the root container | `_fixture.GetScopedService<T>()`, a scope from `_fixture.GetAsyncScope()` (for keyed services too), or `[Inject]` in a class derived from `TestBedWithDI` |
+| The same, from `CreateTestInstance<T>()` | It uses the root container too | Pass the service `P` of the constructor parameter that the message names: `_fixture.CreateTestInstance<T>(_testOutputHelper, _fixture.GetScopedService<P>()!)` |
+| `Cannot consume scoped service 'X' from singleton 'Y'`, or one of the above if a singleton has a factory | A singleton keeps a scoped service | Register `Y` as scoped or `X` as a singleton, or let `Y` create a scope with `IServiceScopeFactory` |
+
+`GetScopedService<T>()` creates a new scope for each call. To get several services that share one, use `GetAsyncScope()`.
+`ResolveService()` and `[Inject(Required = false)]` still return `null` for every error; for this one, the output of the
+test has the message.
+
+Two things to check if you already chose options in 11.x. `base.GetServiceProviderOptions()` no longer returns `null`, so
+an override such as `base.GetServiceProviderOptions() ?? new() { ValidateOnBuild = true }` has no effect any more. And if
+`ValidateScopes` was on, `CreateTestInstance<T>()` used to try another constructor, or the default of an optional
+parameter, instead of throwing.
+
+**Opt-out.** Each test still has its own scope then:
+
+```csharp
+protected override ServiceProviderOptions? GetServiceProviderOptions() => new() { ValidateScopes = false };
+```
+
+### User secrets override JSON files
+
+**Symptom.** No error, but a key that is both in user secrets and in a file from `GetTestAppSettings()` now has the value
+from user secrets, as in an application. It can therefore differ between a developer's machine and the build server.
+The same goes for anything else that an `AddUserSecrets(...)` override adds. Environment variables still override both.
+
+**Fix.** Remove the key from user secrets, or set it in an environment variable.
+
+**Opt-out.**
+
+```csharp
+protected override bool UseStandardConfigurationPrecedence => false;
+```
 
 ## Running your tests on xUnit.net v4
 
@@ -804,15 +911,13 @@ same instance. See `ParallelFixtureAccessTests` in the
 
 #### What still needs your attention
 
-`[Inject]` properties and `GetService<T>()` resolve from the fixture's **root** container, so a registered
-instance is shared by every test that shares the fixture. Under `Collections` those tests run one at a time and
-never observe each other. Under `All` they run simultaneously, and any service that carries mutable state —
+A singleton is shared by every test that shares the fixture. Under `Collections` those tests run one at a time and
+never observe each other. Under `All` they run simultaneously, and any singleton that carries mutable state —
 counters, caches, collected output — will interleave across tests.
 
-If you want per-test state, register the service as scoped and let the fixture give
-[each test its own scope](#a-scope-for-each-test-preview) (preview, from 11.1). `[Inject]` and `GetService<T>()`
-then provide instances that no other test sees. [Constructor injection](#constructor-injection-into-test-classes-preview)
-always does.
+If you want per-test state, register the service as scoped. Because [each test has its own scope](#a-scope-for-each-test),
+`[Inject]` and `GetService<T>()` then provide instances that no other test sees. If the fixture turns `UsePerTestScope`
+off, tests share scoped services too.
 
 You can also resolve a single service through a new scope, which hands out a fresh instance per call:
 
@@ -864,11 +969,12 @@ example lives in `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationT
 To observe individual tests, prefer `INotifyTestLifecycle`. `TestBedFixture` uses `INotifyTestLifecycleAsync` itself
 to dispose the scopes behind `GetScopedService<T>()` and `UsePerTestScope`; a fixture that implements it again replaces
 that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixture>.DisposeAsync()`: still after each
-test, but before the fixture's own `OnTestFinishedAsync` runs. They last until the fixture is disposed only if that
-step does not run, because the test class does not derive from `TestBed<TFixture>`, replaces `DisposeAsync` without
-calling it, or throws in its constructor or `InitializeAsync`. In a project that turns
-[constructor injection](#constructor-injection-into-test-classes-preview) on, they are disposed after the test case in
-these cases too, and the scope behind injected constructor parameters always before `OnTestFinishedAsync`.
+test, but before the fixture's own `OnTestFinishedAsync` runs. If that step does not run, because the test class does not
+derive from `TestBed<TFixture>`, replaces `DisposeAsync` without calling it, or throws in its constructor or
+`InitializeAsync`, they are disposed after the test case (from 12.0; before, with the fixture). `TestBedFixture` uses
+`INotifyTestCaseLifecycleAsync` for that, so prefer `INotifyTestCaseLifecycle` as well. In a project that turns
+[constructor injection](#constructor-injection-into-test-classes-preview) on, the scope behind injected constructor
+parameters is always disposed before `OnTestFinishedAsync`.
 
 From 11.2 the same goes for test methods: prefer `INotifyTestMethodLifecycle`, because `TestBedFixture` uses
 `INotifyTestMethodLifecycleAsync` to dispose the services behind [`[ServiceData]`](#theory-data-from-services). If a
@@ -952,7 +1058,8 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Advanced patterns**: See `AdvancedDependencyInjectionTests.cs` for `IOptions<T>`, `Func<T>`, and `Action<T>` examples
 * **xUnit.net v4 lifecycle hooks**: See `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs` for a fixture that reacts to test class start and finish
 * **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
-* **Per-test scope (preview)**: See `PerTestScopeTests.cs` and `Fixtures/PerTestScopeFixture.cs` for scoped services that belong to one test
+* **Per-test scope**: See `PerTestScopeTests.cs` and `Fixtures/PerTestScopeFixture.cs` for scoped services that belong to one test
+* **Scope validation**: See `ScopeValidationTests.cs` for what the container refuses, and how to turn that off
 * **Generic host**: See `HostFixtureTests.cs` and `Fixtures/CatalogHostFixture.cs` for environment-specific settings and hosted services
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 * **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
@@ -984,10 +1091,12 @@ xUnit.net v4 runs on Microsoft Testing Platform, which the .NET 10 SDK and later
 Add the `test` section to `global.json` as described in
 [Running your tests on xUnit.net v4](#running-your-tests-on-xunitnet-v4).
 
+#### Tests fail after upgrading to 12.0
+Four defaults have changed. [Migrating to 12.0](#migrating-to-120) lists the symptoms, the fixes and the opt-outs.
+
 #### Tests interfere with each other after enabling `ParallelMode.All`
-`[Inject]` resolves services from the fixture's root container, so stateful services are shared by every
-test using that fixture. For per-test state, register them as scoped and set
-[`UsePerTestScope`](#a-scope-for-each-test-preview), or resolve through `GetScopedService<T>()`. Otherwise disable
+Singletons are shared by every test using that fixture. For per-test state, register the service as scoped, so that
+[the scope of each test](#a-scope-for-each-test) has its own instance. Otherwise disable
 parallelization for the affected class with `[TestClass(DisableParallelization = true)]`. See
 [Full test parallelization](#full-test-parallelization).
 

@@ -190,7 +190,8 @@ public class PerTestScopeTests(ITestOutputHelper testOutputHelper)
 
         Assert.NotNull(bed.First);
         Assert.Same(bed.First, bed.Second);
-        Assert.NotSame(bed.First, fixture.GetService<DisposableService>());
+        // It was on, so the default options validate scopes.
+        Assert.Throws<InvalidOperationException>(fixture.GetService<DisposableService>);
         Assert.Equal(1, fixture.TimesRead);
     }
 

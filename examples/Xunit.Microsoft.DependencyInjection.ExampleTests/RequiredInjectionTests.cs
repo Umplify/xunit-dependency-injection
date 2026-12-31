@@ -4,16 +4,16 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 public interface IUnregisteredService;
 
 /// <summary>
-/// <c>[Inject(Required = true)]</c> fails test-class construction with a message naming the
-/// missing service and the fixture, instead of leaving the property null.
+/// From 12.0 <c>[Inject]</c> fails test-class construction if the service cannot be resolved, with a message
+/// naming the missing service and the fixture. <c>[Inject(Required = false)]</c> leaves the property null, as in 11.x.
 /// </summary>
 public class RequiredInjectionTests(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
 {
-    [Inject(Required = true)]
-    private ICalculator? Calculator { get; set; }
+    [Inject]
+    private ICalculator Calculator { get; set; } = null!;
 
-    [Inject("Porsche", Required = true)]
-    private ICarMaker? Porsche { get; set; }
+    [Inject("Porsche")]
+    private ICarMaker Porsche { get; set; } = null!;
 
     [Fact]
     public void RegisteredServicesAreInjected()
@@ -23,7 +23,7 @@ public class RequiredInjectionTests(TestProjectFixture fixture) : TestBedWithDI<
     }
 
     [Fact]
-    public void MissingRequiredServiceThrowsWithAClearMessage()
+    public void MissingServiceThrowsWithAClearMessage()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => new NeedsUnregisteredService(_fixture));
 
@@ -33,7 +33,7 @@ public class RequiredInjectionTests(TestProjectFixture fixture) : TestBedWithDI<
     }
 
     [Fact]
-    public void MissingRequiredKeyedServiceThrows()
+    public void MissingKeyedServiceThrows()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => new NeedsUnknownKey(_fixture));
 
@@ -41,47 +41,67 @@ public class RequiredInjectionTests(TestProjectFixture fixture) : TestBedWithDI<
     }
 
     /// <summary>
-    /// When resolving throws (here: a scoped service from the root of a container that validates
-    /// scopes), the error is wrapped with the property and fixture names and kept as the inner exception.
+    /// When resolving throws (here: a service whose dependency is not registered), the error is wrapped with the
+    /// property and fixture names and kept as the inner exception.
     /// </summary>
     [Fact]
-    public void FailingResolutionOfRequiredServiceIsWrapped()
+    public void FailingResolutionIsWrapped()
     {
-        using var fixture = new ValidatingFixture();
+        using var fixture = new BrokenServiceFixture();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => new NeedsScopedService(fixture));
+        var exception = Assert.Throws<InvalidOperationException>(() => new NeedsBrokenService(fixture));
 
-        Assert.Contains(nameof(NeedsScopedService.Scoped), exception.Message);
-        Assert.Contains(nameof(ValidatingFixture), exception.Message);
+        Assert.Contains(nameof(NeedsBrokenService.Broken), exception.Message);
+        Assert.Contains(nameof(BrokenServiceFixture), exception.Message);
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 
     [Fact]
-    public void MissingOptionalServiceIsLeftNull()
+    public void OptOut_MissingServiceIsLeftNull()
         => Assert.Null(new OptionalUnregisteredService(_fixture).Service);
+
+    [Fact]
+    public void OptOut_ServiceThatFailsToResolveIsLeftNull()
+    {
+        using var fixture = new BrokenServiceFixture();
+
+        Assert.Null(new OptionalBrokenService(fixture).Broken);
+    }
+
+    public class BrokenServiceFixture : TestBedFixture
+    {
+        protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+            => services.AddTransient<NeedsMissingDependency>();
+    }
 
     // Not test classes: constructed directly to observe what happens during injection.
     public class NeedsUnregisteredService(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
     {
-        [Inject(Required = true)]
-        public IUnregisteredService? Service { get; set; }
+        [Inject]
+        public IUnregisteredService Service { get; set; } = null!;
     }
 
     public class NeedsUnknownKey(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
     {
-        [Inject("Ferrari", Required = true)]
-        internal ICarMaker? CarMaker { get; set; }
+        [Inject("Ferrari")]
+        internal ICarMaker CarMaker { get; set; } = null!;
     }
 
-    public class NeedsScopedService(ValidatingFixture fixture) : TestBedWithDI<ValidatingFixture>(fixture)
+    public class NeedsBrokenService(BrokenServiceFixture fixture) : TestBedWithDI<BrokenServiceFixture>(fixture)
     {
-        [Inject(Required = true)]
-        public IScopedService? Scoped { get; set; }
+        [Inject]
+        public NeedsMissingDependency Broken { get; set; } = null!;
     }
 
     public class OptionalUnregisteredService(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
     {
-        [Inject]
+        [Inject(Required = false)]
         public IUnregisteredService? Service { get; set; }
+    }
+
+    public class OptionalBrokenService(BrokenServiceFixture fixture) : TestBedWithDI<BrokenServiceFixture>(fixture)
+    {
+        [Inject(Required = false)]
+        public NeedsMissingDependency? Broken { get; set; }
     }
 }

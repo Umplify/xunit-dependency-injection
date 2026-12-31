@@ -107,7 +107,7 @@ In a class with injected constructor parameters, the whole test uses that scope,
 public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScopedService service)
     : TestBedWithDI<TestProjectFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private IScopedService Property { get; set; } = null!;
 
     [Fact]
@@ -190,16 +190,16 @@ public class MinimalConstructorTests(TestProjectFixture fixture) : TestBedWithDI
 
 ### Required Properties (10.2+)
 
-An `[Inject]` property whose service cannot be resolved is left `null`. With `Required = true`,
-creating the test class throws an `InvalidOperationException` that names the property, the service
-type and the fixture:
+From 12.0, creating a test class with an `[Inject]` property whose service cannot be resolved throws an
+`InvalidOperationException` that names the property, the service type and the fixture. With `Required = false` the
+property is left `null`, as it was by default in 11.x:
 
 ```csharp
-[Inject(Required = true)]
-private ICalculator? Calculator { get; set; }
+[Inject]
+private ICalculator Calculator { get; set; } = null!;
 
-[Inject("Porsche", Required = true)]
-private ICarMaker? Porsche { get; set; }
+[Inject(Required = false)]
+private IUnregisteredService? Service { get; set; }
 ```
 
 ### Keyed Services
@@ -241,10 +241,9 @@ protected T? GetKeyedService<T>(string key)
 
 `GetScopedService<T>()` resolves from a new scope on every call; the scope is disposed when the test finishes.
 
-`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services, unless
-[constructor parameters are injected](#lifetime) as well.
-From 11.1 a fixture can override `UsePerTestScope` (preview) to give each test its own scope. See
-[A scope for each test](README.md#a-scope-for-each-test-preview).
+`[Inject]` properties and the other two methods use the scope of the test, so tests do not share scoped services.
+A fixture can override `UsePerTestScope` to return `false`, so that they use its root container, as in 11.x. See
+[A scope for each test](README.md#a-scope-for-each-test).
 
 ```csharp
 [Theory]
@@ -270,7 +269,7 @@ public async Task TestConvenienceMethodsStillWork(int x, int y)
 
 - **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
 - **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
-  A property without one is skipped, even with `Required = true` (`XUDI1001`).
+  A property without one is skipped, although it is required (`XUDI1001`).
 - **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
   `TestBed<TFixture>` the attribute is ignored and the property is never set (`XUDI1002`).
 
@@ -288,7 +287,8 @@ does not create test classes. For those, use
 ### Setup
 
 The classes that `CreateTestInstance<T>` creates do not have to be registered; their constructor
-parameters do.
+parameters do. They come from the fixture's root container, which refuses scoped services from 12.0. Pass those as extra
+arguments, for example `_fixture.CreateTestInstance<T>(_testOutputHelper, _fixture.GetScopedService<IMyScopedService>()!)`.
 
 ```csharp
 public class FactoryTestProjectFixture : TestBedFactoryFixture
@@ -394,10 +394,11 @@ public class CalculatorService
 
 ## Backward Compatibility
 
-All existing code continues to work unchanged. The new approaches are additive:
+The new approaches are additive, so existing code continues to work. [Version 12.0](README.md#migrating-to-120) has
+changed some defaults, which can make existing tests fail:
 
 - `TestBed<TFixture>` continues to work as before
-- `_fixture.GetService<T>(_testOutputHelper)` methods work as before
+- `_fixture.GetService<T>(_testOutputHelper)` methods work as before, except for scoped services
 - Existing test classes require no changes. Turning on constructor injection changes one thing for them: an optional
   constructor parameter whose service is registered gets that service instead of its default
 

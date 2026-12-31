@@ -26,7 +26,7 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     }
 
     [Fact]
-    public void UnregisteredService_KeepsThePropertyInitialValue()
+    public void OptionalUnregisteredService_KeepsThePropertyInitialValue()
     {
         var bed = new UnresolvableProperties(testOutputHelper, fixture);
 
@@ -34,7 +34,7 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     }
 
     [Fact]
-    public void ServiceThatFailsToConstruct_IsLeftNull()
+    public void OptionalServiceThatFailsToConstruct_IsLeftNull()
     {
         var bed = new UnresolvableProperties(testOutputHelper, fixture);
 
@@ -53,6 +53,13 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     }
 
     [Fact]
+    public void Required_IsTheDefault()
+    {
+        Assert.True(new InjectAttribute().Required);
+        Assert.True(new InjectAttribute("key").Required);
+    }
+
+    [Fact]
     public void RequiredUnregisteredService_ThrowsNamingThePropertyServiceAndFixture()
     {
         var exception = Assert.Throws<InvalidOperationException>(
@@ -61,7 +68,16 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
         Assert.Contains("RequiredUnregistered.Service", exception.Message);
         Assert.Contains(nameof(UnregisteredService), exception.Message);
         Assert.Contains(nameof(ServicesFixture), exception.Message);
+        Assert.Contains("set Required = false on [Inject]", exception.Message);
         Assert.Null(exception.InnerException);
+    }
+
+    [Fact]
+    public void RequiredServiceWithoutAFixture_ThrowsSayingSo()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => new RequiredUnregistered(testOutputHelper, null!));
+
+        Assert.Contains("RequiredUnregistered.Service: the test class was created without a fixture.", exception.Message);
     }
 
     [Fact]
@@ -71,6 +87,7 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
             () => new RequiredBroken(testOutputHelper, fixture));
 
         Assert.Contains("RequiredBroken.Service", exception.Message);
+        Assert.Contains("set Required = false on [Inject]", exception.Message);
         Assert.IsType<InvalidOperationException>(exception.InnerException);
     }
 
@@ -150,7 +167,7 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     private abstract class RequiredOnBase(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
         : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
     {
-        [Inject(Required = true)] public UnregisteredService? Service { get; private set; }
+        [Inject] public UnregisteredService? Service { get; private set; }
     }
 
     private sealed class DerivedFromRequired(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
@@ -186,9 +203,9 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
         }
 
         // A property initializer runs before the base constructor injects, so injection could overwrite it.
-        [Inject] public UnregisteredService? Unregistered { get; set; } = InitialValue;
+        [Inject(Required = false)] public UnregisteredService? Unregistered { get; set; } = InitialValue;
 
-        [Inject] public ServiceWithMissingDependency? Broken { get; set; }
+        [Inject(Required = false)] public ServiceWithMissingDependency? Broken { get; set; }
     }
 
     private sealed class KeyedProperties(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
@@ -198,15 +215,15 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
 
         [Inject("other")] public IGreeter? Other { get; set; }
 
-        [Inject("missing")] public IGreeter? Missing { get; set; }
+        [Inject("missing", Required = false)] public IGreeter? Missing { get; set; }
 
-        [Inject] public KeyedOnlyService? WithoutKey { get; set; }
+        [Inject(Required = false)] public KeyedOnlyService? WithoutKey { get; set; }
     }
 
     private sealed class RequiredUnregistered(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
         : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
     {
-        [Inject(Required = true)] public UnregisteredService? Service { get; set; }
+        [Inject] public UnregisteredService? Service { get; set; }
     }
 
     private sealed class RequiredBroken(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
@@ -218,6 +235,6 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     private sealed class RequiredUnknownKey(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
         : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
     {
-        [Inject("missing", Required = true)] public IGreeter? Service { get; set; }
+        [Inject("missing")] public IGreeter? Service { get; set; }
     }
 }

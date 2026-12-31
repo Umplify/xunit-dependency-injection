@@ -15,10 +15,15 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// <see cref="GetScopedService{T}(ITestOutputHelper)"/> and <see cref="UsePerTestScope"/>, when the test finishes.
 /// A derived fixture that implements that interface itself replaces this. The scopes its test classes use are then
 /// released by <see cref="TestBed{TFixture}.DisposeAsync"/>, before the derived fixture is told that the test finished.
-/// If that method does not run, the scopes are released with the fixture: when the test class has another base class,
+/// If that method does not run, the scopes are released after the test case: when the test class has another base class,
 /// replaces <c>DisposeAsync</c> without calling it, or fails in its constructor or <c>InitializeAsync</c>.
-/// With <c>[assembly: EnableConstructorInjection]</c> they are released after the test case in these cases too.
 /// Implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
+/// <para>
+/// For that, and for tests that report only the end of their test case, such as those of Xunit.StaFact, the fixture
+/// implements <see cref="INotifyTestCaseLifecycleAsync"/>. If a derived fixture implements that interface itself, what is
+/// left is released with the fixture, or still after the test case with <c>[assembly: EnableConstructorInjection]</c>.
+/// Implement <see cref="INotifyTestCaseLifecycle"/> instead.
+/// </para>
 /// <para>
 /// In the same way it implements <see cref="INotifyTestMethodLifecycleAsync"/> to release the scope behind the rows of
 /// <see cref="ServiceDataAttribute"/> when all tests of the theory have finished. If a derived fixture implements that
@@ -29,14 +34,14 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// reach the running test, for example to write to its output. A registration of your own takes its place.
 /// </para>
 /// </remarks>
-public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync, INotifyTestMethodLifecycleAsync
+public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync, INotifyTestCaseLifecycleAsync, INotifyTestMethodLifecycleAsync
 {
 	private readonly ServiceCollection _services;
 	private readonly Lock _serviceProviderLock = new();
 	private readonly TestScopeTracker _testScopes = new();
 	private volatile ServiceProvider? _serviceProvider;
 	private volatile bool _disposed;
-	private bool _usePerTestScope;
+	private bool? _usePerTestScope;
 	private bool _disposedValue;
 	private bool _disposedAsync;
 	private bool _servicesAdded;
@@ -137,15 +142,23 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <summary>
 	/// Resolves a service of type <typeparamref name="T"/> from the root provider.
 	/// </summary>
+	/// <inheritdoc cref="GetService{T}(ITestOutputHelper)" path="/exception"/>
 	public T? GetService<T>()
-		=> GetServiceProvider().GetService<T>();
+	{
+		var serviceProvider = GetServiceProvider();
+		return ScopeErrors.ExplainForRoot(this, isKeyed: false, serviceProvider.GetService<T>);
+	}
 
 	/// <summary>
 	/// Resolves a keyed service of type <typeparamref name="T"/> from the root provider.
 	/// </summary>
 	/// <param name="key">The key identifying the registration.</param>
+	/// <inheritdoc cref="GetService{T}(ITestOutputHelper)" path="/exception"/>
 	public T? GetKeyedService<T>([DisallowNull] string key)
-		=> GetServiceProvider().GetKeyedService<T>(key);
+	{
+		var serviceProvider = GetServiceProvider();
+		return ScopeErrors.ExplainForRoot(this, isKeyed: true, () => serviceProvider.GetKeyedService<T>(key));
+	}
 
 	/// <summary>
 	/// Resolves a scoped service of type <typeparamref name="T"/> from a new scope that stays alive until the
@@ -183,7 +196,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		var scope = serviceProvider.CreateAsyncScope();
 		// Before resolving, so that whatever a failing resolution has already created is released too.
 		_testScopes.Track(scope);
-		return scope.ServiceProvider.GetService<T>();
+		return ScopeErrors.Explain(this, insteadOfRoot: null, scope.ServiceProvider.GetService<T>);
 	}
 
 	/// <summary>
@@ -199,16 +212,27 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <summary>
 	/// Resolves a service of type <typeparamref name="T"/> from the root provider.
 	/// </summary>
+	/// <exception cref="InvalidOperationException">
+	/// The service is scoped or needs a scoped service, and the container validates scopes, as it does by default from
+	/// 12.0. Use <see cref="GetScopedService{T}(ITestOutputHelper)"/> or <see cref="GetAsyncScope()"/> instead.
+	/// </exception>
 	public T? GetService<T>(ITestOutputHelper testOutputHelper)
-		=> GetServiceProvider(testOutputHelper).GetService<T>();
+	{
+		var serviceProvider = GetServiceProvider(testOutputHelper);
+		return ScopeErrors.ExplainForRoot(this, isKeyed: false, serviceProvider.GetService<T>);
+	}
 
 	/// <summary>
-	/// Resolves a keyed service of type <typeparamref name="T"/>.
+	/// Resolves a keyed service of type <typeparamref name="T"/> from the root provider.
 	/// </summary>
 	/// <param name="key">The key identifying the registration.</param>
 	/// <param name="testOutputHelper">The test output helper used for logging and provider access.</param>
+	/// <inheritdoc cref="GetService{T}(ITestOutputHelper)" path="/exception"/>
 	public T? GetKeyedService<T>([DisallowNull] string key, ITestOutputHelper testOutputHelper)
-		=> GetServiceProvider(testOutputHelper).GetKeyedService<T>(key);
+	{
+		var serviceProvider = GetServiceProvider(testOutputHelper);
+		return ScopeErrors.ExplainForRoot(this, isKeyed: true, () => serviceProvider.GetKeyedService<T>(key));
+	}
 
 	// // TODO: override finalizer only if 'Dispose(bool disposing)' has code to free unmanaged resources
 	// ~AbstractDependencyInjectionFixture()
@@ -287,6 +311,12 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	ValueTask INotifyTestLifecycleAsync.OnTestFinishedAsync(IXunitTest test)
 		=> ReleaseTestScopesAsync(test);
 
+	ValueTask INotifyTestCaseLifecycleAsync.OnTestCaseStartingAsync(IXunitTestCase testCase) => default;
+
+	// Releases what is left, because nothing else said that the test finished. Xunit.StaFact never does.
+	ValueTask INotifyTestCaseLifecycleAsync.OnTestCaseFinishedAsync(IXunitTestCase testCase)
+		=> _testScopes.DisposeTestCaseScopesAsync(testCase);
+
 	ValueTask INotifyTestMethodLifecycleAsync.OnTestMethodStartingAsync(IXunitTestMethod testMethod) => default;
 
 	// xUnit.net calls this after all tests of the method, and also if it could not read the rows of a theory.
@@ -351,7 +381,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	{
 		// First, because the switch is read when the container is built.
 		GetServiceProvider(testOutputHelper);
-		return _usePerTestScope ? GetTestScope(test, testOutputHelper) : null;
+		return _usePerTestScope == true ? GetTestScope(test, testOutputHelper) : null;
 	}
 
 	/// <summary>
@@ -409,29 +439,29 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// When <see langword="false"/> (the default in 10.x and 11.x) the order is user secrets, then the JSON files
-	/// from <see cref="GetTestAppSettings"/>, then environment variables, so a value in a JSON file
-	/// overrides the same key in user secrets.
+	/// When <see langword="true"/> (the default from 12.0) the order is the standard .NET one: the JSON files from
+	/// <see cref="GetTestAppSettings"/>, then user secrets, then environment variables, so user secrets
+	/// override the JSON files.
 	/// </para>
 	/// <para>
-	/// Override and return <see langword="true"/> to use the standard .NET order: JSON files, then user
-	/// secrets, then environment variables, so user secrets override the JSON files.
-	/// The standard order is planned to become the default in version 12.0.
+	/// Override and return <see langword="false"/> to use the order of 11.x: user secrets, then the JSON files,
+	/// then environment variables, so a value in a JSON file overrides the same key in user secrets.
 	/// </para>
 	/// </remarks>
-	protected virtual bool UseStandardConfigurationPrecedence => false;
+	protected virtual bool UseStandardConfigurationPrecedence => true;
 
 	/// <summary>
-	/// Override and return <see langword="true"/> to give each test its own service scope. <see cref="InjectAttribute"/>
-	/// properties and the <c>GetService</c>, <c>GetKeyedService</c> and <c>ResolveService</c> helpers of
-	/// <see cref="TestBedWithDI{TFixture}"/> then resolve from that scope, which is released after the test class
-	/// has been disposed.
+	/// Whether each test gets its own service scope. If so, <see cref="InjectAttribute"/> properties and the
+	/// <c>GetService</c>, <c>GetKeyedService</c> and <c>ResolveService</c> helpers of
+	/// <see cref="TestBedWithDI{TFixture}"/> resolve from that scope, which is released after the test class
+	/// has been disposed. Defaults to <see langword="true"/> from 12.0.
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// Defaults to <see langword="false"/> in 11.x: those members resolve from the root container, so scoped services
-	/// are shared by every test that uses the fixture. The default is planned to become <see langword="true"/> in
-	/// version 12.0.
+	/// Override and return <see langword="false"/> to get the behavior of 11.x: those members resolve from the root
+	/// container, so scoped services, and the state in them, are shared by every test that uses the fixture. Unless
+	/// <see cref="GetServiceProviderOptions"/> is overridden too, this also turns the validation of scopes off, because
+	/// the root container would otherwise refuse scoped services.
 	/// </para>
 	/// <para>
 	/// Each row of a theory is a test of its own. Methods called on the fixture itself are not affected, and
@@ -445,22 +475,39 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <para>
 	/// Read once, when the container is built, after <see cref="Configuration"/> is available.
 	/// </para>
-	/// <para>Preview: this may change in any 11.x release.</para>
 	/// </remarks>
-	protected virtual bool UsePerTestScope => false;
+	protected virtual bool UsePerTestScope => true;
 
 	/// <summary>
-	/// Override to supply the <see cref="ServiceProviderOptions"/> used when the container is built,
-	/// for example to set <see cref="ServiceProviderOptions.ValidateScopes"/> so that resolving a scoped
-	/// service from the root provider throws, or <see cref="ServiceProviderOptions.ValidateOnBuild"/> so
-	/// that missing dependencies are reported when the container is built rather than on first use.
+	/// Returns the <see cref="ServiceProviderOptions"/> used when the container is built. From 12.0 the default sets
+	/// <see cref="ServiceProviderOptions.ValidateScopes"/>, so that resolving a scoped service from the root provider, or
+	/// into a singleton, throws.
 	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Override and return <c>new() { ValidateScopes = false }</c> to get the behavior of 11.x, in which such a service
+	/// lives as long as the fixture. The default does not validate scopes either if <see cref="UsePerTestScope"/> is
+	/// <see langword="false"/>.
+	/// </para>
+	/// <para>
+	/// An override can also set <see cref="ServiceProviderOptions.ValidateOnBuild"/>, so that missing dependencies are
+	/// reported when the container is built rather than on first use. The returned options replace the default ones, so
+	/// set <see cref="ServiceProviderOptions.ValidateScopes"/> as well.
+	/// </para>
+	/// </remarks>
 	/// <returns>
-	/// The options to build the container with, or <see langword="null"/> (the default) to use the
-	/// container's defaults, under which neither validation is performed. In a <see cref="TestBedHostFixture"/>,
-	/// <see langword="null"/> leaves the options to the host.
+	/// The options to build the container with, or <see langword="null"/> to use the container's own defaults, under which
+	/// neither validation is performed. In a <see cref="TestBedHostFixture"/>, <see langword="null"/> is the default and
+	/// leaves the options to the host.
 	/// </returns>
-	protected virtual ServiceProviderOptions? GetServiceProviderOptions() => null;
+	protected virtual ServiceProviderOptions? GetServiceProviderOptions() => DefaultServiceProviderOptions;
+
+	/// <summary>
+	/// What <see cref="GetServiceProviderOptions"/> returns by default. Not an override of that method in
+	/// <see cref="TestBedHostFixture"/>, because fixtures compiled against 11.x would skip it when they call the base method.
+	/// </summary>
+	internal virtual ServiceProviderOptions? DefaultServiceProviderOptions
+		=> new() { ValidateScopes = _usePerTestScope ?? UsePerTestScope };
 
 	/// <summary>Adds the files from <see cref="GetTestAppSettings"/>, without the entries that name no file.</summary>
 	internal void AddTestAppSettings(IConfigurationBuilder configurationBuilder)
@@ -476,7 +523,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		var useStandardPrecedence = UseStandardConfigurationPrecedence;
 		if (!useStandardPrecedence)
 		{
-			// Same hook order as before 10.2: user secrets first, then the JSON files, then environment variables.
+			// Same hook order as in 11.x: user secrets first, then the JSON files, then environment variables.
 			AddUserSecrets(ConfigurationBuilder);
 		}
 		AddTestAppSettings(ConfigurationBuilder);

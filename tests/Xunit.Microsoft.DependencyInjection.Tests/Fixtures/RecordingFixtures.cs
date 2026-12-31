@@ -68,11 +68,13 @@ public abstract class RecordingFixture : TestBedFixture
     }
 }
 
-/// <summary>Leaves <see cref="TestBedFixture.UsePerTestScope"/> alone, so that these tests also pin its default.</summary>
-public class ScopeOffFixture : RecordingFixture;
+public class ScopeOffFixture : RecordingFixture
+{
+    protected override bool UsePerTestScope => false;
+}
 
 /// <summary>Replaces the notification that <see cref="TestBedFixture"/> relies on.</summary>
-public class ScopeOffHookFixture : RecordingFixture, INotifyTestLifecycleAsync
+public class ScopeOffHookFixture : ScopeOffFixture, INotifyTestLifecycleAsync
 {
     public ValueTask OnTestStartingAsync(IXunitTest test) => default;
 
@@ -80,18 +82,26 @@ public class ScopeOffHookFixture : RecordingFixture, INotifyTestLifecycleAsync
 }
 
 /// <summary>Replaces only half of the interface; <see cref="TestBedFixture"/> still hears that a test finished.</summary>
-public class ScopeOffStartHookFixture : RecordingFixture, INotifyTestLifecycleAsync
+public class ScopeOffStartHookFixture : ScopeOffFixture, INotifyTestLifecycleAsync
 {
     public ValueTask OnTestStartingAsync(IXunitTest test) => default;
 }
 
-public class ScopeOnFixture : RecordingFixture
-{
-    protected override bool UsePerTestScope => true;
-}
+/// <summary>Leaves <see cref="TestBedFixture.UsePerTestScope"/> alone, so that these tests also pin its default.</summary>
+public class ScopeOnFixture : RecordingFixture;
 
 /// <summary>Replaces the notification that <see cref="TestBedFixture"/> relies on.</summary>
-public class ScopeOnHookFixture : ScopeOffHookFixture
+public class ScopeOnHookFixture : ScopeOnFixture, INotifyTestLifecycleAsync
 {
-    protected override bool UsePerTestScope => true;
+    public ValueTask OnTestStartingAsync(IXunitTest test) => default;
+
+    public ValueTask OnTestFinishedAsync(IXunitTest test) => default;
+}
+
+/// <summary>Replaces the notification for test cases as well.</summary>
+public class ScopeOnBothHooksFixture : ScopeOnHookFixture, INotifyTestCaseLifecycleAsync
+{
+    public ValueTask OnTestCaseStartingAsync(IXunitTestCase testCase) => default;
+
+    public ValueTask OnTestCaseFinishedAsync(IXunitTestCase testCase) => default;
 }

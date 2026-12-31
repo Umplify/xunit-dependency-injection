@@ -136,7 +136,6 @@ public class ScopeLifetimeTests
         public GenericHookFixture<string> Fixture { get; } = fixture;
     }
 
-    /// <summary>Without the assembly attribute, this scope lasts until the fixture is disposed.</summary>
     internal class ConstructorThrowsWithPropertyInjectionAndReplacedHook : TestBedWithDI<ScopeOnHookFixture>
     {
         public ConstructorThrowsWithPropertyInjectionAndReplacedHook(ScopeOnHookFixture fixture) : base(fixture)
@@ -186,7 +185,9 @@ public class ScopeLifetimeTests
         public void Test() => service.Use("test");
     }
 
-    /// <summary>Without the assembly attribute, these scopes last until the fixture is disposed.</summary>
+    /// <summary>
+    /// The test case is the last chance: the notification for the test is replaced, and the test class does not step in.
+    /// </summary>
     [Theory]
     [InlineData(typeof(UsesGetScopedService))]
     [InlineData(typeof(UsesGetScopedServiceOfAGenericFixture))]
