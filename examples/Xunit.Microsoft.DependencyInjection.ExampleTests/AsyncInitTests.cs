@@ -12,7 +12,7 @@ public class AsyncInitTests(ITestOutputHelper testOutputHelper, AsyncInitFixture
     [Fact]
     public void ValueProducedDuringInitializationIsRegisteredInTheContainer()
     {
-        var options = _fixture.GetService<AsyncInitOptions>(_testOutputHelper);
+        var options = _fixture.GetService<AsyncInitOptions>();
 
         Assert.NotNull(options);
         Assert.Equal("Server=initialized-async", options.ConnectionString);
@@ -23,7 +23,7 @@ public class AsyncInitTests(ITestOutputHelper testOutputHelper, AsyncInitFixture
     {
         // Force the container to build before asserting, so this holds
         // regardless of which test in the class runs first.
-        _ = _fixture.GetService<AsyncInitOptions>(_testOutputHelper);
+        _ = _fixture.GetService<AsyncInitOptions>();
 
         Assert.Equal(1, _fixture.InitializationCount);
     }

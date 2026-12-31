@@ -18,7 +18,7 @@ namespace Xunit.Microsoft.DependencyInjection.Attributes;
 /// The fixture is the one the test class names, through its base class or a constructor parameter, otherwise the
 /// nearest one: class, then collection, then assembly.
 /// </para>
-/// <para>Preview: this feature may change in any 11.x release.</para>
+/// <para>Preview: this feature may change in a minor release until it is declared stable.</para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
 [Experimental("XUDI0002", UrlFormat = "https://umplify.github.io/xunit-dependency-injection/DIAGNOSTICS.html#xudi0002")]

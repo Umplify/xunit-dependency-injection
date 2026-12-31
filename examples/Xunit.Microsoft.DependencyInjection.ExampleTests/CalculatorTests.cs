@@ -8,13 +8,13 @@ public class CalculatorTests : TestBed<TestProjectFixture>
     private readonly Options _options;
 
     public CalculatorTests(ITestOutputHelper testOutputHelper, TestProjectFixture fixture)
-        : base(testOutputHelper, fixture) => _options = _fixture.GetService<IOptions<Options>>(_testOutputHelper)!.Value;
+        : base(testOutputHelper, fixture) => _options = _fixture.GetService<IOptions<Options>>()!.Value;
 
     [Theory]
     [InlineData(1, 2)]
     public async Task TestServiceAsync(int x, int y)
     {
-        var calculator = _fixture.GetService<ICalculator>(_testOutputHelper)!;
+        var calculator = _fixture.GetService<ICalculator>()!;
         var calculatedValue = await calculator.AddAsync(x, y);
         var expected = _options.Rate * (x + y);
         Assert.Equal(expected, calculatedValue);
@@ -24,7 +24,7 @@ public class CalculatorTests : TestBed<TestProjectFixture>
     [InlineData(1, 2)]
     public async Task TestScopedServiceAsync(int x, int y)
     {
-        var calculator = _fixture.GetScopedService<ICalculator>(_testOutputHelper)!;
+        var calculator = _fixture.GetScopedService<ICalculator>()!;
         var calculatedValue = await calculator.AddAsync(x, y);
         var expected = _options.Rate * (x + y);
         Assert.Equal(expected, calculatedValue);

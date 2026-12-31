@@ -36,7 +36,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper, Scop
     public void EachCallReturnsAServiceFromItsOwnScope()
         => Assert.NotSame(
             GetScopedService<DisposableScopedService>(),
-            _fixture.GetScopedService<DisposableScopedService>(_testOutputHelper));
+            _fixture.GetScopedService<DisposableScopedService>());
 
     protected override ValueTask DisposeAsyncCore()
     {

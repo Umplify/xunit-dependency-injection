@@ -10,7 +10,7 @@ This document provides comprehensive examples demonstrating all the ways to use 
 4. [Property Injection (Recommended)](#property-injection-recommended)
 5. [Keyed Services](#keyed-services)
 6. [Theory Data from Services](#theory-data-from-services)
-7. [Factory Pattern (Experimental)](#factory-pattern-experimental)
+7. [Creating Objects with Constructor Injection](#creating-objects-with-constructor-injection)
 8. [Configuration and User Secrets](#configuration-and-user-secrets)
 9. [Advanced Dependency Injection Patterns](#advanced-dependency-injection-patterns)
 10. [Service Lifetimes](#service-lifetimes)
@@ -113,7 +113,7 @@ public class Options
 ## Constructor Injection (Preview)
 
 **New in version 11.1+**: A test class can take services as constructor parameters. This is a preview and may change in
-any 11.x release. [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#constructor-injection-into-test-classes-preview)
+a minor release until it is declared stable. [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#constructor-injection-into-test-classes-preview)
 has the exact rules.
 
 ### Turning It On
@@ -226,7 +226,7 @@ public class CalculatorTests : TestBed<TestProjectFixture>
     public CalculatorTests(ITestOutputHelper testOutputHelper, TestProjectFixture fixture)
         : base(testOutputHelper, fixture) 
     {
-        _options = _fixture.GetService<IOptions<Options>>(_testOutputHelper)!.Value;
+        _options = _fixture.GetService<IOptions<Options>>()!.Value;
     }
 
     [Theory]
@@ -234,7 +234,7 @@ public class CalculatorTests : TestBed<TestProjectFixture>
     public async Task TestServiceAsync(int x, int y)
     {
         // Get service from fixture
-        var calculator = _fixture.GetService<ICalculator>(_testOutputHelper)!;
+        var calculator = _fixture.GetService<ICalculator>()!;
         
         // Use the service
         var calculatedValue = await calculator.AddAsync(x, y);
@@ -248,7 +248,7 @@ public class CalculatorTests : TestBed<TestProjectFixture>
     public async Task TestScopedServiceAsync(int x, int y)
     {
         // Get scoped service from fixture
-        var calculator = _fixture.GetScopedService<ICalculator>(_testOutputHelper)!;
+        var calculator = _fixture.GetScopedService<ICalculator>()!;
         
         var calculatedValue = await calculator.AddAsync(x, y);
         var expected = _options.Rate * (x + y);
@@ -260,14 +260,14 @@ public class CalculatorTests : TestBed<TestProjectFixture>
 
 ### Available Methods in Traditional Approach
 
-- `_fixture.GetService<T>(_testOutputHelper)` - Gets a service instance
-- `_fixture.GetScopedService<T>(_testOutputHelper)` - Gets a service from a new scope, disposed when the test finishes
-- `_fixture.GetKeyedService<T>("key", _testOutputHelper)` - Gets a keyed service instance
-- `_fixture.GetAsyncScope(_testOutputHelper)` - Gets an async service scope
+- `_fixture.GetService<T>()` - Gets a service instance
+- `_fixture.GetScopedService<T>()` - Gets a service from a new scope, disposed when the test finishes
+- `_fixture.GetKeyedService<T>("key")` - Gets a keyed service instance
+- `_fixture.GetAsyncScope()` - Gets an async service scope
 
-From 10.2, each of these also has an overload without the output helper, for example `_fixture.GetService<T>()`.
-For `GetScopedService` it was added in 11.2. The helper is taken from the running test. The examples are in
-`MinimalConstructorTests.cs`.
+More examples are in `MinimalConstructorTests.cs`. The overloads that take an output helper, for example
+`_fixture.GetService<T>(_testOutputHelper)`, are [deprecated](README.md#deprecated-apis) from 12.0. They are only used in
+`DeprecatedApiTests.cs`.
 
 ## Property Injection (Recommended)
 
@@ -370,7 +370,7 @@ From 11.1 the package's analyzers report the last two while you type. See [Compi
 
 ### Available Methods in Property Injection Approach
 
-- `GetService<T>()` - Gets a service instance (no `_testOutputHelper` parameter needed)
+- `GetService<T>()` - Gets a service instance
 - `GetScopedService<T>()` - Gets a service from a new scope, disposed when the test finishes
 - `GetKeyedService<T>("key")` - Gets a keyed service instance
 
@@ -454,7 +454,7 @@ public class KeyedServicesTests : TestBed<TestProjectFixture>
     [InlineData("Toyota")]
     public void GetKeyedService(string key)
     {
-        var carMaker = _fixture.GetKeyedService<ICarMaker>(key, _testOutputHelper)!;
+        var carMaker = _fixture.GetKeyedService<ICarMaker>(key)!;
         Assert.Equal(key, carMaker.Manufacturer);
     }
 }
@@ -550,85 +550,49 @@ The rows are read when the theory runs, because there is no fixture before that.
 the whole theory as one test until then. The results list every row. The README has
 [the details](README.md#theory-data-from-services).
 
-## Factory Pattern (Experimental)
+<a id="factory-pattern-experimental"></a>
 
-`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
-fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes. For those, use [constructor injection](#constructor-injection-preview).
+## Creating Objects with Constructor Injection
 
-### Factory Fixture Setup
-
-```csharp
-public class FactoryTestProjectFixture : TestBedFactoryFixture
-{
-    protected override void AddServices(IServiceCollection services, IConfiguration? configuration)
-        => services
-        .AddTransient<ICalculator, Calculator>()
-        .AddKeyedTransient<ICarMaker, Porsche>("Porsche")
-        .AddKeyedTransient<ICarMaker, Toyota>("Toyota")
-        .Configure<Options>(config => configuration?.GetSection("Options").Bind(config));
-
-    // GetTestAppSettings and AddUserSecrets are the same as in TestProjectFixture
-}
-```
-
-### Factory Tests
+`ActivatorUtilities.CreateInstance<T>` of Microsoft.Extensions.DependencyInjection creates an object whose class is not
+registered. Its constructor parameters come from a scope of the fixture, and from the arguments you pass. For services in
+the constructor of a test class, use [constructor injection](#constructor-injection-preview).
 
 ```csharp
-/// <summary>
-/// Example tests demonstrating factory-based constructor injection into service objects,
-/// which the fixture creates from its container. The test class itself is not created this way.
-/// </summary>
-public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixture>
+public class CreateInstanceTests(TestProjectFixture fixture) : TestBed<TestProjectFixture>(fixture)
 {
-    public FactoryConstructorInjectionTests(ITestOutputHelper testOutputHelper, FactoryTestProjectFixture fixture)
-        : base(testOutputHelper, fixture)
-    {
-    }
-
     [Fact]
-    public async Task TestSimpleConstructorInjectionViaFactory()
+    public async Task ConstructorParametersComeFromTheContainer()
     {
-        // Arrange - Create instance with constructor injection via factory
-        var simpleService = _fixture.CreateTestInstance<SimpleService>(_testOutputHelper);
+        await using var scope = _fixture.GetAsyncScope();
+        var simpleService = ActivatorUtilities.CreateInstance<SimpleService>(scope.ServiceProvider);
 
-        // Act
         var result = await simpleService.CalculateAsync(10, 5);
-        var rate = simpleService.GetRate();
 
-        // Assert
-        var expected = rate * (10 + 5);
-        Assert.Equal(expected, result);
+        Assert.Equal(simpleService.GetRate() * (10 + 5), result);
     }
 
     [Fact]
-    public void TestFactoryWithAdditionalParameters()
+    public async Task ArgumentsSupplyWhatTheContainerDoesNotHave()
     {
-        // Create a custom test class that needs both DI services and custom parameters
-        var testString = "test-data";
-        var testInstance = _fixture.CreateTestInstance<CustomTestClass>(_testOutputHelper, testString);
+        await using var scope = _fixture.GetAsyncScope();
+        var report = ActivatorUtilities.CreateInstance<CalculationReport>(scope.ServiceProvider, "test-data", _testOutputHelper);
 
-        Assert.NotNull(testInstance.Calculator);
-        Assert.Equal(testString, testInstance.CustomData);
+        await report.WriteAsync(1, 2);
+
+        Assert.Contains("test-data: 30", _testOutputHelper.Output);
     }
 }
 
-/// <summary>
-/// Example class that demonstrates constructor injection with both DI services
-/// and custom parameters
-/// </summary>
-public class CustomTestClass
+/// <summary>Needs a service, and two values that the container does not have.</summary>
+public class CalculationReport(ICalculator calculator, string title, ITestOutputHelper output)
 {
-    public ICalculator Calculator { get; }
-    public string CustomData { get; }
-
-    public CustomTestClass(ICalculator calculator, string customData)
-    {
-        Calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
-        CustomData = customData ?? throw new ArgumentNullException(nameof(customData));
-    }
+    public async Task WriteAsync(int x, int y) => output.WriteLine($"{title}: {await calculator.AddAsync(x, y)}");
 }
 ```
+
+`TestBedFactoryFixture.CreateTestInstance<T>`, which did this before, is deprecated from 12.0. The README describes
+[how to replace it](README.md#replacing-testbedfactoryfixture).
 
 ## Configuration and User Secrets
 
@@ -722,7 +686,7 @@ public class UserSecretTests : TestBed<TestProjectFixture>
          *   "Secret2": "secret2value"
          * }
          */
-        var secretValues = _fixture.GetService<IOptions<SecretValues>>(_testOutputHelper)!.Value;
+        var secretValues = _fixture.GetService<IOptions<SecretValues>>()!.Value;
         Assert.NotEmpty(secretValues?.Secret1 ?? string.Empty);
         Assert.NotEmpty(secretValues?.Secret2 ?? string.Empty);
     }
@@ -829,8 +793,8 @@ public class TransientServiceTests : TestBed<TestProjectFixture>
     [Fact]
     public void TestTransientServicesAreDifferentInstances()
     {
-        var service1 = _fixture.GetService<ITransientService>(_testOutputHelper)!;
-        var service2 = _fixture.GetService<ITransientService>(_testOutputHelper)!;
+        var service1 = _fixture.GetService<ITransientService>()!;
+        var service2 = _fixture.GetService<ITransientService>()!;
 
         Assert.NotEqual(service1.InstanceId, service2.InstanceId);
     }
@@ -850,7 +814,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper, Scop
     public void EachCallReturnsAServiceFromItsOwnScope()
         => Assert.NotSame(
             GetScopedService<DisposableScopedService>(),
-            _fixture.GetScopedService<DisposableScopedService>(_testOutputHelper));
+            _fixture.GetScopedService<DisposableScopedService>());
 }
 ```
 
@@ -904,8 +868,8 @@ public class SingletonServiceTests : TestBed<TestProjectFixture>
     [Fact]
     public void TestSingletonServicesAreSameInstance()
     {
-        var service1 = _fixture.GetService<ISingletonService>(_testOutputHelper)!;
-        var service2 = _fixture.GetService<ISingletonService>(_testOutputHelper)!;
+        var service1 = _fixture.GetService<ISingletonService>()!;
+        var service2 = _fixture.GetService<ISingletonService>()!;
 
         Assert.Equal(service1.InstanceId, service2.InstanceId);
     }
@@ -973,7 +937,7 @@ public class AsyncInitTests(ITestOutputHelper testOutputHelper, AsyncInitFixture
     [Fact]
     public void ValueProducedDuringInitializationIsRegisteredInTheContainer()
     {
-        var options = _fixture.GetService<AsyncInitOptions>(_testOutputHelper);
+        var options = _fixture.GetService<AsyncInitOptions>();
 
         Assert.NotNull(options);
         Assert.Equal("Server=initialized-async", options.ConnectionString);
@@ -1119,7 +1083,7 @@ public class OutputLoggerOptionsFixture : TestBedFixture
 ```
 
 ```csharp
-var logger = _fixture.GetService<ILogger<OutputLoggerOptionsTests>>(_testOutputHelper)!;
+var logger = _fixture.GetService<ILogger<OutputLoggerOptionsTests>>()!;
 
 using (logger.BeginScope("order {OrderId}", 42))
 using (logger.BeginScope("payment"))
@@ -1218,7 +1182,7 @@ differences from the application.
 3. **Keyed Services** - Use for multiple implementations of the same interface
 4. **Configuration** - Store non-sensitive data in `appsettings.json`, sensitive data in user secrets
 5. **Service Lifetimes** - Choose appropriate lifetimes based on your testing needs
-6. **Factory Pattern** - Use to create service objects with constructor injection when needed
+6. **Object Creation** - Use `ActivatorUtilities` for objects of classes that are not registered
 7. **Test Ordering** - Use sparingly, only when tests have dependencies on each other
 
 ## Migration Guide
@@ -1232,7 +1196,7 @@ public class MyTests : TestBed<TestProjectFixture>
     [Fact]
     public async Task TestCalculation()
     {
-        var calculator = _fixture.GetService<ICalculator>(_testOutputHelper);
+        var calculator = _fixture.GetService<ICalculator>();
         var result = await calculator.AddAsync(1, 2);
         Assert.Equal(30, result); // (1 + 2) * the Rate of 10 in appsettings.json
     }

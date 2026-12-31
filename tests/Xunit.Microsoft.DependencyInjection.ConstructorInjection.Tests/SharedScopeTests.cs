@@ -42,7 +42,7 @@ public class SharedScopeTests
 
             // These are documented to be different.
             Assert.NotSame(service, GetScopedService<RecordedService>());
-            Assert.NotSame(service, _fixture.GetScopedService<RecordedService>(_testOutputHelper));
+            Assert.NotSame(service, _fixture.GetScopedService<RecordedService>());
             if (_fixture is ScopeOnFixture)
             {
                 Assert.Throws<InvalidOperationException>(_fixture.GetService<RecordedService>);

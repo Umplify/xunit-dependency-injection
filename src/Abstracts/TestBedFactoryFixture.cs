@@ -6,6 +6,14 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// Base class for test fixtures that can create service objects with constructor injection from the
 /// fixture's container. It does not create test classes.
 /// </summary>
+/// <remarks>
+/// Deprecated: derive the fixture from <see cref="TestBedFixture"/>, and create objects with
+/// <see cref="ActivatorUtilities.CreateInstance{T}(IServiceProvider, object[])"/> and the services of a scope from
+/// <see cref="TestBedFixture.GetAsyncScope()"/>. It uses only public constructors, takes the keys of keyed services from
+/// <see cref="FromKeyedServicesAttribute"/> only, and needs the output helper and the fixture as arguments if the constructor
+/// takes them. The section "Migrating to 12.0" of the README has all differences.
+/// </remarks>
+[Obsolete(Deprecations.TestBedFactoryFixture, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
 public abstract class TestBedFactoryFixture : TestBedFixture
 {
 	/// <summary>
@@ -17,12 +25,12 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	/// <returns>An instance of T with dependencies injected</returns>
 	/// <exception cref="InvalidOperationException">
 	/// No constructor can be used. Or a parameter needs a scoped service while the container validates scopes, as it does by
-	/// default from 12.0. Pass that service in <paramref name="additionalParameters"/>.
+	/// default from 12.0. <c>ActivatorUtilities.CreateInstance</c> with a scope can use one.
 	/// </exception>
 	public T CreateTestInstance<T>(ITestOutputHelper testOutputHelper, params object[] additionalParameters)
 		where T : class
 	{
-		var serviceProvider = GetServiceProvider(testOutputHelper);
+		var serviceProvider = GetServiceProviderCore(testOutputHelper);
 		return CreateInstance<T>(serviceProvider, testOutputHelper, additionalParameters);
 	}
 
@@ -35,11 +43,11 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	/// <returns>An instance of the specified type with dependencies injected</returns>
 	/// <exception cref="InvalidOperationException">
 	/// No constructor can be used. Or a parameter needs a scoped service while the container validates scopes, as it does by
-	/// default from 12.0. Pass that service in <paramref name="additionalParameters"/>.
+	/// default from 12.0. <c>ActivatorUtilities.CreateInstance</c> with a scope can use one.
 	/// </exception>
 	public object CreateTestInstance(Type testType, ITestOutputHelper testOutputHelper, params object[] additionalParameters)
 	{
-		var serviceProvider = GetServiceProvider(testOutputHelper);
+		var serviceProvider = GetServiceProviderCore(testOutputHelper);
 		return CreateInstance(testType, serviceProvider, testOutputHelper, additionalParameters);
 	}
 
@@ -76,7 +84,6 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 			foreach (var parameter in parameters)
 			{
 				object? arg = null;
-				var isKeyed = false;
 
 				// Check if this parameter is provided in additionalParameters
 				var additionalParam = additionalParameters.FirstOrDefault(p => p?.GetType().IsAssignableTo(parameter.ParameterType) == true);
@@ -120,7 +127,6 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 
 						if (keyValue != null && keyValue is string key)
 						{
-							isKeyed = true;
 							// Use the fixture's existing GetKeyedService method instead of reflection
 							try
 							{
@@ -149,15 +155,13 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 					{
 						// Without the wrappers of reflection and of GetKeyedService.
 						var error = exception.GetBaseException();
-						var source = isKeyed
-							? $"ServiceProvider.GetKeyedService<{parameter.ParameterType.Name}>(key) of a scope from GetAsyncScope()"
-							: $"GetScopedService<{parameter.ParameterType.Name}>()";
 						throw new InvalidOperationException(
 							$"Cannot create {testType.Name}: resolving its constructor parameter {parameter.ParameterType.Name} {parameter.Name} " +
 							$"from {GetType().Name} failed. {error.Message}" +
 							ScopeErrors.GetAdvice(error, parameter.ParameterType, this,
-								$"{nameof(CreateTestInstance)} uses the root container, which does not provide scoped services. Pass the " +
-								$"service as an additional parameter instead, for example the result of {source}."),
+								$"{nameof(CreateTestInstance)} uses the root container, which does not provide scoped services. Use " +
+								$"ActivatorUtilities.CreateInstance<{testType.Name}>(scope.ServiceProvider, ...) with a scope from " +
+								"GetAsyncScope() instead."),
 							error);
 					}
 				}

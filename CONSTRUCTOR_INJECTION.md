@@ -1,8 +1,8 @@
 <a id="constructor-dependency-injection"></a>
 
-# Constructor injection, property injection and factory-created services
+# Constructor injection, property injection and object creation
 
-This document describes constructor and property injection into test classes, and the factory fixture that creates service objects. All are fully backward compatible with the existing fixture-based approach.
+This document describes constructor and property injection into test classes, and how to create service objects with constructor injection. All are fully backward compatible with the existing fixture-based approach.
 
 ## Overview
 
@@ -10,7 +10,7 @@ The framework supports three approaches for dependency injection into test class
 
 1. **Constructor Injection** (preview, 11.1+) - Take services as constructor parameters of the test class
 2. **Property Injection** - Set `[Inject]` properties on the test class while it is being constructed
-3. **Traditional Fixture-Based Approach** (existing) - Access services via `_fixture.GetService<T>(_testOutputHelper)`
+3. **Traditional Fixture-Based Approach** (existing) - Access services via `_fixture.GetService<T>()`
 
 ## Constructor injection into test classes (preview)
 
@@ -123,7 +123,7 @@ public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScope
 
 ### Limitations
 
-- This is a preview: it may change in any 11.x release.
+- This is a preview: it may change in a minor release until it is declared stable.
 - It is tested with xunit.v3 4.0.0 and 4.0.4, and with xRetry.v3, Xunit.StaFact and Xunit.Combinatorial.
 - Xunit.StaFact does not tell fixtures when a test has finished, only when its test case has. The scopes of its retries,
   and of theory rows with `DisableDiscoveryEnumeration`, are therefore separate but disposed together at the end.
@@ -231,7 +231,7 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
 
 ### Convenience Methods
 
-The `TestBedWithDI` class provides convenience methods that don't require the `_testOutputHelper` parameter:
+The `TestBedWithDI` class provides convenience methods:
 
 ```csharp
 protected T? GetService<T>()
@@ -276,61 +276,52 @@ public async Task TestConvenienceMethodsStillWork(int x, int y)
 From 11.1 the package's analyzers report the last two while you type. See [Compile-time diagnostics](DIAGNOSTICS.md).
 
 <a id="factory-based-constructor-injection-experimental"></a>
+<a id="factory-created-service-objects-experimental"></a>
 
-## Factory-created service objects (Experimental)
+## Creating service objects with constructor injection
 
-`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
-fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes. For those, use
-[constructor injection](#constructor-injection-into-test-classes-preview).
+`ActivatorUtilities.CreateInstance<T>` of Microsoft.Extensions.DependencyInjection creates an object whose class does not
+have to be registered. Its constructor parameters come from the container, and from the arguments you pass. For test
+classes, use [constructor injection](#constructor-injection-into-test-classes-preview).
 
-### Setup
-
-The classes that `CreateTestInstance<T>` creates do not have to be registered; their constructor
-parameters do. They come from the fixture's root container, which refuses scoped services from 12.0. Pass those as extra
-arguments, for example `_fixture.CreateTestInstance<T>(_testOutputHelper, _fixture.GetScopedService<IMyScopedService>()!)`.
-
-```csharp
-public class FactoryTestProjectFixture : TestBedFactoryFixture
-{
-    protected override void AddServices(IServiceCollection services, IConfiguration? configuration)
-        => services
-        .AddTransient<ICalculator, Calculator>()
-        .AddKeyedTransient<ICarMaker, Porsche>("Porsche")
-        .AddKeyedTransient<ICarMaker, Toyota>("Toyota")
-        .Configure<Services.Options>(config => configuration?.GetSection("Options").Bind(config));
-
-    protected override IEnumerable<TestAppSettings> GetTestAppSettings()
-    {
-        yield return new() { Filename = "appsettings.json", IsOptional = false };
-    }
-}
-```
+`TestBedFactoryFixture.CreateTestInstance<T>`, which did this before, is deprecated from 12.0. The README describes
+[how to replace it](README.md#replacing-testbedfactoryfixture).
 
 ### Usage
 
+Any fixture derived from `TestBedFixture` can supply the services. Use a scope, so that the object can also have scoped
+services, and keep the scope as long as you use the object:
+
 ```csharp
-public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixture>
+public class CreateInstanceTests(TestProjectFixture fixture) : TestBed<TestProjectFixture>(fixture)
 {
-    public FactoryConstructorInjectionTests(ITestOutputHelper testOutputHelper, FactoryTestProjectFixture fixture)
-        : base(testOutputHelper, fixture)
+    [Fact]
+    public async Task ConstructorParametersComeFromTheContainer()
     {
+        await using var scope = _fixture.GetAsyncScope();
+        var simpleService = ActivatorUtilities.CreateInstance<SimpleService>(scope.ServiceProvider);
+
+        var result = await simpleService.CalculateAsync(10, 5);
+
+        Assert.Equal(simpleService.GetRate() * (10 + 5), result);
     }
 
     [Fact]
-    public async Task TestSimpleConstructorInjectionViaFactory()
+    public async Task ArgumentsSupplyWhatTheContainerDoesNotHave()
     {
-        // Arrange - Test without keyed services first
-        var simpleService = _fixture.CreateTestInstance<SimpleService>(_testOutputHelper);
+        await using var scope = _fixture.GetAsyncScope();
+        var report = ActivatorUtilities.CreateInstance<CalculationReport>(scope.ServiceProvider, "test-data", _testOutputHelper);
 
-        // Act
-        var result = await simpleService.CalculateAsync(10, 5);
-        var rate = simpleService.GetRate();
+        await report.WriteAsync(1, 2);
 
-        // Assert
-        var expected = rate * (10 + 5);
-        Assert.Equal(expected, result);
+        Assert.Contains("test-data: 30", _testOutputHelper.Output);
     }
+}
+
+/// <summary>Needs a service, and two values that the container does not have.</summary>
+public class CalculationReport(ICalculator calculator, string title, ITestOutputHelper output)
+{
+    public async Task WriteAsync(int x, int y) => output.WriteLine($"{title}: {await calculator.AddAsync(x, y)}");
 }
 ```
 
@@ -357,9 +348,10 @@ public class SimpleService
 }
 ```
 
-### Keyed Services in Factory Pattern
+### Keyed Services in Created Objects
 
-Use the `[FromKeyedService("key")]` attribute for keyed service constructor parameters:
+Use the container's own `[FromKeyedServices("key")]` attribute for keyed service constructor parameters.
+`ActivatorUtilities` ignores the `[FromKeyedService("key")]` of this library. The constructor must be public:
 
 ```csharp
 public class CalculatorService
@@ -369,11 +361,11 @@ public class CalculatorService
     private readonly ICarMaker _porsche;
     private readonly ICarMaker _toyota;
 
-    internal CalculatorService(
+    public CalculatorService(
         ICalculator calculator,
         IOptions<Options> options,
-        [FromKeyedService("Porsche")] ICarMaker porsche,
-        [FromKeyedService("Toyota")] ICarMaker toyota)
+        [FromKeyedServices("Porsche")] ICarMaker porsche,
+        [FromKeyedServices("Toyota")] ICarMaker toyota)
     {
         _calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
@@ -398,7 +390,8 @@ The new approaches are additive, so existing code continues to work. [Version 12
 changed some defaults, which can make existing tests fail:
 
 - `TestBed<TFixture>` continues to work as before
-- `_fixture.GetService<T>(_testOutputHelper)` methods work as before, except for scoped services
+- `_fixture.GetService<T>()` works as before, except for scoped services. The methods of the fixture that take an output
+  helper still work too, but are [deprecated](README.md#deprecated-apis)
 - Existing test classes require no changes. Turning on constructor injection changes one thing for them: an optional
   constructor parameter whose service is registered gets that service instead of its default
 
@@ -415,17 +408,14 @@ You can migrate existing tests gradually:
 
 ### Property Injection Approach
 - ✅ Clean, declarative syntax
-- ✅ No need to pass `_testOutputHelper` around
 - ✅ Dependencies available immediately in test methods
 - ✅ Full support for regular and keyed services
 - ✅ Maintains all existing fixture capabilities
 - ✅ Works perfectly with xUnit lifecycle
 
-### Factory Approach
-- ✅ Constructor injection for the service objects it creates
-- ✅ Works for regular services and additional parameters
-- ⚠️ Keyed services support is experimental
-- ⚠️ More complex setup required
+### Object Creation
+- ✅ Constructor injection for classes that are not registered
+- ✅ Works for regular, keyed and scoped services, and for additional arguments
 
 ## Recommendation
 

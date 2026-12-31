@@ -16,7 +16,7 @@ public class UserSecretTests(ITestOutputHelper testOutputHelper, TestProjectFixt
          *   "Secret2": "secret2value"
          * }
          */
-        var secretValues = _fixture.GetService<IOptions<SecretValues>>(_testOutputHelper)!.Value;
+        var secretValues = _fixture.GetService<IOptions<SecretValues>>()!.Value;
         Assert.NotEmpty(secretValues?.Secret1 ?? string.Empty);
         Assert.NotEmpty(secretValues?.Secret1 ?? string.Empty);
     }

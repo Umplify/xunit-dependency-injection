@@ -53,7 +53,7 @@ public abstract class ScopedServiceLifetimeInATestRunTests<TFixture> : TestBed<T
 
     private DisposableService Resolve()
     {
-        var service = _fixture.GetScopedService<DisposableService>(_testOutputHelper)!;
+        var service = _fixture.GetScopedService<DisposableService>()!;
         _fixture.Resolved.Add(service);
         return service;
     }
@@ -86,7 +86,7 @@ public class TestBedCreatedByATestTests(AsyncTestHookFixture fixture) : TestBed<
     [Fact]
     public async Task DisposingATestBedThatXunitDidNotCreate_KeepsTheScopesOfTheTest()
     {
-        var service = _fixture.GetScopedService<DisposableService>(_testOutputHelper)!;
+        var service = _fixture.GetScopedService<DisposableService>()!;
 
         await new TestBed<AsyncTestHookFixture>(_testOutputHelper, _fixture).DisposeAsync();
 

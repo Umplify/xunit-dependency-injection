@@ -118,7 +118,7 @@ public class PerTestScopeInATestRunTests
         where TFixture : TestBedFixture
     {
         [Fact]
-        public void Test() => _fixture.GetScopedService<RecordedService>(_testOutputHelper)!.Use("test");
+        public void Test() => _fixture.GetScopedService<RecordedService>()!.Use("test");
 
         async ValueTask IAsyncDisposable.DisposeAsync()
         {

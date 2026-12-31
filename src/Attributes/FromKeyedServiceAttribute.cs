@@ -1,10 +1,14 @@
 namespace Xunit.Microsoft.DependencyInjection.Attributes;
 
 /// <summary>
-/// Attribute to mark parameters that should be resolved as keyed services: constructor parameters in factory injection
-/// and in test classes whose assembly has <see cref="EnableConstructorInjectionAttribute"/>, and parameters of the
-/// methods that <see cref="ServiceDataAttribute"/> names
+/// Attribute to mark parameters that should be resolved as keyed services: constructor parameters of test classes whose
+/// assembly has <see cref="EnableConstructorInjectionAttribute"/>, and parameters of the methods that
+/// <see cref="ServiceDataAttribute"/> names
 /// </summary>
+/// <remarks>
+/// The container and <see cref="ActivatorUtilities"/> ignore this attribute and look for a service without a key.
+/// For the constructors of other classes, use <see cref="FromKeyedServicesAttribute"/>, which works here too.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false)]
 public sealed class FromKeyedServiceAttribute : Attribute
 {

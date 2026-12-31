@@ -24,7 +24,7 @@ public class HostFixtureLifetimeTests
 
         await fixture.InitializeAsync();
         // xUnit.net does not know this fixture, so the scope lasts until the fixture is disposed.
-        var scope = fixture.GetScopedService<IServiceProvider>(TestContext.Current.TestOutputHelper!)!;
+        var scope = fixture.GetScopedService<IServiceProvider>()!;
         Assert.NotNull(scope.GetKeyedService<RecordingDisposable>("scoped"));
         await fixture.DisposeAsync();
 

@@ -11,7 +11,7 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 public class OutputLoggerOptionsTests(ITestOutputHelper testOutputHelper, OutputLoggerOptionsFixture fixture)
     : TestBed<OutputLoggerOptionsFixture>(testOutputHelper, fixture)
 {
-    private ILogger Logger => _fixture.GetService<ILogger<OutputLoggerOptionsTests>>(_testOutputHelper)!;
+    private ILogger Logger => _fixture.GetService<ILogger<OutputLoggerOptionsTests>>()!;
 
     [Fact]
     public void MessagesBelowTheMinimumLevelAreNotWritten()

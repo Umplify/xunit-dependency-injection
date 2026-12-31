@@ -14,7 +14,7 @@ public class ConfigurationTestsWithoutAppsettings : TestBed<TestProjectFixtureWi
     [Fact]
     public void EnvironmentVariablesViaConstructorAreAvailable()
     {
-        _fixture.GetServiceProvider(_testOutputHelper);
+        _fixture.GetServiceProvider();
         var value = _fixture.Configuration!.GetValue<string>(Key);
         Assert.Equal(Value, value);
     }
