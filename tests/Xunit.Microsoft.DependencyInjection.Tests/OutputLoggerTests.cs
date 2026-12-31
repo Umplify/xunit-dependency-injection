@@ -20,13 +20,36 @@ public class OutputLoggerTests
     }
 
     [Fact]
-    public void DefaultFormat_WithAnException_IsUnchanged()
+    public void AnException_IsWrittenInFull_AfterTheDefaultLine()
     {
         var helper = new RecordingOutputHelper();
         var logger = new OutputLogger(helper);
+        var exception = Assert.Throws<InvalidOperationException>(ThrowNested);
 
-        AssertDefaultLine(() => logger.LogError(new InvalidOperationException("boom"), "failed"), () => Assert.Single(helper.Lines),
-            "Error - Category: Tests : failed :: ");
+        // One write, so that messages logged in parallel cannot come between the line and its exception.
+        AssertDefaultLine(() => logger.LogError(exception, "failed"), () => Assert.Single(helper.Lines),
+            "Error - Category: Tests : failed :: ", Environment.NewLine + exception);
+
+        Assert.Contains("System.InvalidOperationException: boom", helper.Output);
+        Assert.Contains("System.ArgumentException: cause", helper.Output);
+        Assert.Contains(nameof(ThrowNested), helper.Output);
+
+        static void ThrowNested() => throw new InvalidOperationException("boom", new ArgumentException("cause"));
+    }
+
+    [Fact]
+    public async Task AnException_IsWritten_ThroughAFixture_WithACustomFormat()
+    {
+        await using var fixture = new LoggingFixture(options =>
+        {
+            options.IncludeCategory = false;
+            options.TimestampFormat = "'time'";
+        });
+
+        fixture.GetService<ILoggerFactory>()!.CreateLogger("Custom").LogError(new InvalidOperationException("boom"), "failed");
+
+        Assert.Contains($"Error : failed :: time{Environment.NewLine}System.InvalidOperationException: boom",
+            TestContext.Current.TestOutputHelper!.Output);
     }
 
     [Fact]
@@ -168,13 +191,13 @@ public class OutputLoggerTests
             .Single(line => line.Contains(marker));
 
     /// <summary>The timestamp has a resolution of one second, so it is one of two values.</summary>
-    private static void AssertDefaultLine(Action log, Func<string> readLine, string prefix)
+    private static void AssertDefaultLine(Action log, Func<string> readLine, string prefix, string suffix = "")
     {
         var before = $"{DateTime.Now}";
         log();
         var after = $"{DateTime.Now}";
 
-        Assert.Contains(readLine(), new[] { prefix + before, prefix + after });
+        Assert.Contains(readLine(), new[] { prefix + before + suffix, prefix + after + suffix });
     }
 
     private sealed class LoggingFixture(Action<OutputLoggerOptions>? configure = null, bool lowerContainerLevel = false)
