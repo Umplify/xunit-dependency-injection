@@ -5,12 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [11.1.0] - 2026-12-31
+
+Minor release: .NET 10 support, constructor injection and per-test scopes as previews, and compile-time
+diagnostics. No API was removed or changed. Some fixes change what existing tests do or print; see *Changed* and
+*Fixed*.
+
+### Added
+- **.NET 10 support.** The package now targets both `net10.0` and `net11.0`, so .NET 10 projects can use this
+  version and later. On `net10.0` it depends on the 10.0.x Microsoft.Extensions.* packages, on `net11.0` on
+  11.0.x. (#379)
+- **Preview: constructor injection into test classes.** Add `[assembly: EnableConstructorInjection]` to a test
+  project, and its test classes can take services as constructor parameters, with or without a base class. The
+  services come from the class, collection or assembly fixture derived from `TestBedFixture`, in a scope that
+  belongs to the test. Keyed services and optional parameters are supported. The attribute is marked as
+  experimental, so using it requires suppressing `XUDI0002`. This may change in any 11.x release. (#365)
+- **Preview: a service scope for each test.** Override `UsePerTestScope` on a fixture and return `true`. `[Inject]`
+  properties and the `GetService<T>()`, `GetKeyedService<T>()` and `ResolveService()` helpers of `TestBedWithDI`
+  then resolve from a scope that belongs to the test and is disposed after it. The default is `false` in 11.x and
+  is planned to become `true` in 12.0. This may change in any 11.x release. (#363)
+- **Compile-time diagnostics.** The package now includes Roslyn analyzers, with no new dependencies. `XUDI1001`
+  (warning) reports an `[Inject]` property that is never set because it has no setter. `XUDI1002` and `XUDI1003`
+  (info) report other places where `[Inject]` is ignored. If you treat warnings as errors, `XUDI1001` can fail your
+  build: add a setter, or see [DIAGNOSTICS.md](DIAGNOSTICS.md) for how to turn a rule off. `XUDISPR01` hides
+  xUnit.net's `xUnit1041` warning on injected constructor parameters in projects that turn constructor injection
+  on. (#364)
+- Override `TestBedFixture.ConfigureOutputLogger` to set the built-in logger's minimum level, scopes, category, UTC
+  timestamps or timestamp format through `OutputLoggerOptions`. (#362)
+- `TestBedFixture` registers xUnit.net's `ITestContextAccessor`, so services can reach the running test, for example
+  to write to its output. Your own registration takes precedence. (#361)
+
+### Changed
+- If a fixture implements `INotifyTestLifecycleAsync` itself, the scopes behind `GetScopedService<T>()` are now
+  disposed after each test in classes derived from `TestBed<TFixture>`, not with the fixture. This happens before
+  the fixture's own `OnTestFinishedAsync` runs. (#363)
+- The test-output logger treats `LogLevel.None` as disabled: `IsEnabled` returns `false` and nothing is written. (#362)
+- Updated the Microsoft.Extensions.* packages for `net11.0` from 11.0.0 to 11.0.1 (#379)
+- The XML documentation file is no longer duplicated at the package root; it is in each `lib/` folder (#379)
+- The pipelines run all test projects on both frameworks (#379)
 
 ### Fixed
+- **`Clear()` and `Dispose(bool)` overrides of a test class never ran.** They now run once after each test, after
+  `DisposeAsyncCore()`. Cleanup code that was skipped until now starts to run, so a test fails if that code throws.
+  If you call `Clear()` yourself to work around this, remove the call. (#392)
 - **`[Inject]` skipped properties declared on a base class** if they were `private` or had a `private set`, even
   with `Required = true`. They are now injected wherever in the class hierarchy they are declared. Properties
   that stayed `null` are now set, and an unresolvable `Required` one now throws as documented. (#385)
+- **The test-output logger dropped exceptions.** `LogError(ex, "failed")` wrote only the message. The exception now
+  follows it, with its stack trace and inner exceptions, so output of such calls gets longer. (#393)
+- Identical theory rows that ran in parallel could dispose each other's `GetScopedService<T>()` services. (#363)
 
 ## [11.0.1] - 2026-12-31
 
