@@ -61,7 +61,8 @@ switches such as `--filter` and `--logger`.
 - **Changing a default or removing something public waits for a major version**, after a minor or
   major version in which it was opt-in or `[Obsolete]`. The rules are in epic #374.
 - **Do not use the deprecated APIs** (`XUDI0001`): the fixture methods that take an `ITestOutputHelper`,
-  and `TestBedFactoryFixture`. Only the two `DeprecatedApiTests.cs` files do.
+  and `TestBedFactoryFixture`. Only the two `DeprecatedApiTests.cs` files and the "before" class in
+  `LocatorMigrationTests.cs` do.
 - **There is no `Startup` class, on purpose.** The fixture is the single place for services,
   configuration, secrets and async setup, and test code always names it.
 - **The version number is hard-coded in three places** - `src/Directory.Build.props` and both
