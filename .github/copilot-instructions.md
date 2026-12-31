@@ -13,8 +13,9 @@ Xunit Dependency Injection is a .NET library that brings Microsoft's dependency 
 ### Build and Test Commands
 Run these from the repository root:
 ```bash
-dotnet build src/Xunit.Microsoft.DependencyInjection.sln   # library, unit tests and example tests
+dotnet build src/Xunit.Microsoft.DependencyInjection.sln   # library, analyzers, unit tests and example tests
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests
+dotnet test tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
 dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj --configuration Release
 ```
@@ -69,7 +70,7 @@ var result = await simpleService.CalculateAsync(10, 5);
 
 After making any changes to the library code:
 1. Build the solution and check that there are no warnings
-2. Run both test projects and check that every test passes
+2. Run the three test projects and check that every test passes
 3. Run `dotnet format`
 4. Run `dotnet pack` to ensure the library can be packaged
 
@@ -78,7 +79,9 @@ After making any changes to the library code:
 - `src/` - Main library source code
   - `Abstracts/` - Base classes for fixtures (`TestBedFixture`, `TestBedFactoryFixture`) and test classes (`TestBed`, `TestBedWithDI`)
   - `Attributes/`, `Logging/`, `TestsOrder/`
+- `analyzers/Xunit.Microsoft.DependencyInjection.Analyzers/` - Roslyn analyzers, packed into the library's package
 - `tests/Xunit.Microsoft.DependencyInjection.Tests/` - Unit tests of library behaviour
+- `tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/` - Unit tests of the analyzers
 - `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` - Working examples, one test class per feature, and the source of the documentation snippets
 - `README.md`, `Examples.md`, `CONSTRUCTOR_INJECTION.md` - Documentation of the public API
 - `azure-pipeline-PR.yml` - Azure Pipelines PR validation
@@ -94,4 +97,4 @@ After making any changes to the library code:
 3. Update the documentation that quotes the example
 4. Build, test and format
 
-Both pipelines run the unit and example tests, and in the release pipeline a failure blocks publishing.
+Both pipelines run the unit, analyzer and example tests, and in the release pipeline a failure blocks publishing.

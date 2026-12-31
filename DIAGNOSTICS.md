@@ -1,0 +1,110 @@
+# Compile-time diagnostics
+
+From 11.1.0 the package includes Roslyn analyzers. They run in every C# build and in the editor, need no setup, and
+add no dependency to your project.
+
+| ID | Severity | Reports |
+|----|----------|---------|
+| [XUDI1001](#xudi1001) | Warning | `[Inject]` on a property without a setter |
+| [XUDI1002](#xudi1002) | Info | `[Inject]` in a class that does not derive from `TestBedWithDI<TFixture>` |
+| [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
+| [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
+
+A rule is a warning only if the injection cannot work and nothing else can supply the value. Info messages appear in the editor, but not in the
+output of `dotnet build`, and never fail a build unless you raise their severity.
+
+## Changing the severity
+
+In `.editorconfig`, for a whole project or folder:
+
+```ini
+[*.cs]
+dotnet_diagnostic.XUDI1001.severity = none      # turn a rule off
+dotnet_diagnostic.XUDI1002.severity = warning   # or make it stricter
+```
+
+For one property:
+
+```csharp
+#pragma warning disable XUDI1001
+[Inject] public ICalculator? Calculator { get; }
+#pragma warning restore XUDI1001
+```
+
+The analyzers also run in projects that get the package indirectly, for example through a shared fixtures project.
+
+<a id="xudi1001"></a>
+
+## XUDI1001: `[Inject]` property has no setter
+
+**Severity:** Warning
+
+The library sets `[Inject]` properties through their setter. It skips a property without one, even with
+`Required = true`, so this property is always `null`:
+
+```csharp
+[Inject] public ICalculator? Calculator { get; }   // XUDI1001
+```
+
+**Fix:** add a setter. Any accessibility works, and so does `init`:
+
+```csharp
+[Inject] public ICalculator? Calculator { get; private set; }
+```
+
+The rule reports only auto-properties that nothing else can give a value: they are not assigned in a constructor,
+not initialized and not overridable. For other properties without a setter, see
+[XUDI1003](#xudi1003).
+
+<a id="xudi1002"></a>
+
+## XUDI1002: `[Inject]` is only processed in classes derived from `TestBedWithDI`
+
+**Severity:** Info
+
+Only `TestBedWithDI<TFixture>` sets `[Inject]` properties. `TestBed<TFixture>`, fixtures and other classes ignore the
+attribute:
+
+```csharp
+public class CalculatorTests(TestProjectFixture fixture) : TestBed<TestProjectFixture>(fixture)
+{
+    [Inject] private ICalculator? Calculator { get; set; }   // XUDI1002
+}
+```
+
+**Fix:** derive from `TestBedWithDI<TFixture>`, or remove the attribute and call `_fixture.GetService<T>()`.
+
+This is not a warning because your own code may read the attribute and set the property. If it does not, consider
+raising the severity to `warning`.
+
+<a id="xudi1003"></a>
+
+## XUDI1003: `[Inject]` has no effect on this property
+
+**Severity:** Info
+
+The library sets only instance properties that have a setter. The attribute does nothing on these:
+
+```csharp
+[Inject] public static ICalculator? Shared { get; set; }                  // XUDI1003: static
+[Inject] public ICalculator Calculator => GetService<ICalculator>()!;     // XUDI1003: no setter
+```
+
+This is not a warning because the property can still get its value in another way, as the second one does.
+
+**Fix:** remove the attribute, or change the property to an instance property with a setter.
+
+<a id="xudispr01"></a>
+
+## XUDISPR01: suppresses `xUnit1041` for injected constructor parameters
+
+xUnit.net's analyzer reports `xUnit1041` on a test class constructor parameter that has no fixture source. With
+constructor injection, planned in [#365](https://github.com/Umplify/xunit-dependency-injection/issues/365), the
+container supplies such parameters, so the warning is hidden. This applies only in an assembly that turns constructor
+injection on; everywhere else the suppressor does nothing.
+
+The warning stays on parameters whose type derives from `TestBedFixture`. The container does not supply fixtures, so
+an undeclared one is a real mistake: declare it with `IClassFixture<T>`, a collection fixture or `AssemblyFixture`.
+An undeclared fixture of any other type looks like a service, so its warning is hidden too, and the test fails instead.
+
+To see all `xUnit1041` warnings again, add `XUDISPR01` to `NoWarn` in the project file.

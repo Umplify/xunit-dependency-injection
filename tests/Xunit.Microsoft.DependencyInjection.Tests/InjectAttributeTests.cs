@@ -171,7 +171,9 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
     private sealed class NonWritableProperty(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
         : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
     {
+#pragma warning disable XUDI1001 // the mistake is what the test is about
         [Inject] public IGreeter? Greeter { get; }
+#pragma warning restore XUDI1001
     }
 
     private sealed class UnresolvableProperties : TestBedWithDI<ServicesFixture>
