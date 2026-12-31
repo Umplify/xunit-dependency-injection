@@ -235,7 +235,7 @@ public abstract class TestBedHostFixture : TestBedFixture
 
 		foreach (var source in ConfigurationBuilder.Sources.Reverse())
 		{
-			sources.Insert(0, WithDefaultsOf(ConfigurationBuilder, source));
+			sources.Insert(0, FixtureSources.WithDefaultsOf(ConfigurationBuilder, source));
 		}
 
 		// The last default source: the variables without a prefix.
@@ -259,24 +259,7 @@ public abstract class TestBedHostFixture : TestBedFixture
 		}
 
 		List<IConfigurationSource> Collect(Action<IConfigurationBuilder> add)
-		{
-			var builder = new ConfigurationBuilder().SetFileProvider(configuration.GetFileProvider());
-			// An override can read the settings so far, for example to find out where the secrets are.
-			IConfigurationSource[] earlier = [.. sources.Take(next)];
-			foreach (var source in earlier)
-			{
-				builder.Add(source);
-			}
-			add(builder);
-			return [.. builder.Sources.Except(earlier).Select(source => WithDefaultsOf(builder, source))];
-		}
-	}
-
-	/// <summary>Lets a source for a file keep the base path of the builder it was added to.</summary>
-	private static IConfigurationSource WithDefaultsOf(IConfigurationBuilder builder, IConfigurationSource source)
-	{
-		(source as FileConfigurationSource)?.EnsureDefaults(builder);
-		return source;
+			=> FixtureSources.Collect(add, configuration.GetFileProvider(), sources.Take(next));
 	}
 
 	private static bool IsSameFile(FileConfigurationSource one, FileConfigurationSource other)

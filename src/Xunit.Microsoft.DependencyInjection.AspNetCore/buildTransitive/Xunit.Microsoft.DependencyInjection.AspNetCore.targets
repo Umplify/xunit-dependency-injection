@@ -1,0 +1,16 @@
+<Project>
+  <!-- The two packages only work together in the same version. Restore fails if the project asks for an older version of
+       the main package, but only warns (NU1608) if it asks for a newer one. That would fail at run time, so stop here. -->
+  <Target Name="CheckXunitMicrosoftDependencyInjectionVersions" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_XunitDIPackage Include="@(ResolvedCompileFileDefinitions)" Condition="'%(ResolvedCompileFileDefinitions.NuGetPackageId)' == 'Xunit.Microsoft.DependencyInjection'" />
+      <_XunitDIAspNetCorePackage Include="@(ResolvedCompileFileDefinitions)" Condition="'%(ResolvedCompileFileDefinitions.NuGetPackageId)' == 'Xunit.Microsoft.DependencyInjection.AspNetCore'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_XunitDIVersion>@(_XunitDIPackage->'%(NuGetPackageVersion)')</_XunitDIVersion>
+      <_XunitDIAspNetCoreVersion>@(_XunitDIAspNetCorePackage->'%(NuGetPackageVersion)')</_XunitDIAspNetCoreVersion>
+    </PropertyGroup>
+    <Error Condition="'$(_XunitDIVersion)' != '' And '$(_XunitDIAspNetCoreVersion)' != '' And '$(_XunitDIVersion)' != '$(_XunitDIAspNetCoreVersion)'"
+           Text="Xunit.Microsoft.DependencyInjection.AspNetCore $(_XunitDIAspNetCoreVersion) needs exactly this version of Xunit.Microsoft.DependencyInjection, but the project uses $(_XunitDIVersion). Update both packages together, or remove the reference to Xunit.Microsoft.DependencyInjection: the other package brings it along." />
+  </Target>
+</Project>
