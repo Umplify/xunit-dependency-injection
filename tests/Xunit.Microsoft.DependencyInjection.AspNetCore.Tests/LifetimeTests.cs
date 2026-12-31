@@ -177,11 +177,13 @@ public class LifetimeTests
     {
         for (var i = 0; i < 100; i++)
         {
-            var fixture = new ConfigurableFixture { Services = services => services.AddHostedService(_ => new FailsAtOnce(yields)) };
+            var service = new FailsAtOnce(yields);
+            var fixture = new ConfigurableFixture { Services = services => services.AddHostedService(_ => service) };
             var failures = new List<Exception?> { await Record.ExceptionAsync(() => fixture.StartAsync()) };
             if (failures[0] is null)
             {
-                await Task.Yield();
+                // It runs on the thread pool. On .NET 10, a service that is stopped before its turn comes never runs.
+                await service.Running.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
                 Assert.NotNull(fixture.GetService<IGreeter>());
             }
             failures.Add(await Record.ExceptionAsync(() => fixture.DisposeAsync().AsTask()));
@@ -335,12 +337,17 @@ public class LifetimeTests
 
     private sealed class FailsAtOnce(bool yields) : BackgroundService
     {
+        private readonly TaskCompletionSource _running = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Running => _running.Task;
+
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             if (yields)
             {
                 await Task.Yield();
             }
+            _running.SetResult();
             throw new InvalidOperationException("The queue does not exist.");
         }
     }
