@@ -123,13 +123,11 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	protected T? GetService<T>() => _fixture.GetService<T>(_testOutputHelper);
 
 	/// <summary>
-	/// Resolves a scoped service of type T from the fixture's service provider
+	/// Convenience helper to resolve a scoped service of type <typeparamref name="T"/> from a new scope that
+	/// stays alive until the current test finishes, including the test class's own cleanup.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <returns>The resolved service instance</returns>
-	/// <summary>
-	/// Convenience helper to resolve a scoped service of type <typeparamref name="T"/>.
-	/// </summary>
 	protected T? GetScopedService<T>() => _fixture.GetScopedService<T>(_testOutputHelper);
 
 	/// <summary>

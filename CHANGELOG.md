@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No changes to the library or its public API.
+Bug fix, no breaking changes.
 
 ### Added
 - A unit test project, `tests/Xunit.Microsoft.DependencyInjection.Tests`, covering fixture disposal,
@@ -18,6 +18,17 @@ No changes to the library or its public API.
 - `ParallelFixtureAccessTests` moved from the examples project to the unit test project (#350)
 - The PR pipeline now runs the tests, and in the release pipeline a test failure now stops the package
   from being published (#350)
+
+### Fixed
+- **`GetScopedService<T>` returned services that were already disposed.** It disposed its scope before
+  returning, so a scoped `IDisposable` such as a `DbContext` could not be used. The scope now stays alive until
+  the calling test has finished, including the test class's own cleanup, or until the fixture is disposed when
+  no test is running. Each call still gets its own scope. (#353)
+  - Scoped services are now disposed later than before, and asynchronously, so services that only implement
+    `IAsyncDisposable` work too. An exception thrown while disposing one is reported when the test finishes.
+  - `TestBedFixture` now implements xUnit.net's `INotifyTestLifecycleAsync`. A fixture that already implements
+    that interface keeps working, but its scopes are released with the fixture rather than after each test.
+  - `TestBedFixture.DisposeAsync()` now disposes the scopes and the container even if `DisposeAsyncCore()` throws.
 
 ## [11.0.0] - 2026-11-20
 

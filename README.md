@@ -217,6 +217,10 @@ public T GetScopedService<T>(ITestOutputHelper testOutputHelper);
 public T GetService<T>(ITestOutputHelper testOutputHelper);
 ```
 
+`GetScopedService<T>` resolves from a new scope on every call. The scope is disposed when the test that made the
+call has finished, after the test class's own cleanup, or with the fixture when no test was running. To control
+the lifetime yourself, or to resolve several services from the same scope, use an async scope.
+
 To access async scopes simply call the following method in the abstract fixture class:
 
 ```csharp
@@ -529,6 +533,9 @@ If you want per-test state, resolve through a scope instead, which hands out a f
 var service = GetScopedService<IMyScopedService>();   // or _fixture.GetAsyncScope(_testOutputHelper)
 ```
 
+The instance stays usable until the calling test has finished and is then disposed. Tests running at the same
+time never dispose each other's scoped services.
+
 Otherwise, opt the affected scope out of parallelization. Once parallelization is disabled at one layer it
 cannot be re-enabled below it:
 
@@ -566,6 +573,10 @@ Synchronous counterparts (`INotifyTestClassLifecycle`) and equivalents for the o
 (`INotifyTestAssemblyLifecycle`, `INotifyTestCollectionLifecycle`, `INotifyTestMethodLifecycle`,
 `INotifyTestLifecycle`, `INotifyTestCaseLifecycle`, plus `...Async` variants) are available too. A working
 example lives in `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs`.
+
+To observe individual tests, prefer `INotifyTestLifecycle`. `TestBedFixture` uses `INotifyTestLifecycleAsync` itself
+to dispose the scopes behind `GetScopedService<T>()`; a fixture that implements it again replaces that, and its
+scopes are then disposed with the fixture instead of after each test.
 
 ### Other v4 additions worth knowing
 
