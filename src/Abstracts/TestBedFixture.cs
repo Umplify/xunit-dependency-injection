@@ -20,11 +20,16 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// With <c>[assembly: EnableConstructorInjection]</c> they are released after the test case in these cases too.
 /// Implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
 /// <para>
+/// In the same way it implements <see cref="INotifyTestMethodLifecycleAsync"/> to release the scope behind the rows of
+/// <see cref="ServiceDataAttribute"/> when all tests of the theory have finished. If a derived fixture implements that
+/// interface itself, this scope is released with the fixture. Implement <see cref="INotifyTestMethodLifecycle"/> instead.
+/// </para>
+/// <para>
 /// The container has xUnit.net's <see cref="ITestContextAccessor"/> registered, so application services can
 /// reach the running test, for example to write to its output. A registration of your own takes its place.
 /// </para>
 /// </remarks>
-public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync
+public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync, INotifyTestMethodLifecycleAsync
 {
 	private readonly ServiceCollection _services;
 	private readonly Lock _serviceProviderLock = new();
@@ -241,6 +246,23 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	// xUnit.net calls this after it has disposed the test class instance, or as soon as the test has timed out.
 	ValueTask INotifyTestLifecycleAsync.OnTestFinishedAsync(IXunitTest test)
 		=> ReleaseTestScopesAsync(test);
+
+	ValueTask INotifyTestMethodLifecycleAsync.OnTestMethodStartingAsync(IXunitTestMethod testMethod) => default;
+
+	// xUnit.net calls this after all tests of the method, and also if it could not read the rows of a theory.
+	ValueTask INotifyTestMethodLifecycleAsync.OnTestMethodFinishedAsync(IXunitTestMethod testMethod)
+		=> _testScopes.DisposeTestScopesAsync(testMethod);
+
+	/// <summary>
+	/// The services of a new scope for the rows of a theory, which is released once all tests of the theory have finished.
+	/// </summary>
+	/// <param name="testMethod">The theory, as given by <see cref="TestContext.Current"/>.</param>
+	internal IServiceProvider CreateTheoryScope(ITestMethod testMethod)
+	{
+		var scope = GetServiceProvider().CreateAsyncScope();
+		_testScopes.Track(scope, testMethod);
+		return scope.ServiceProvider;
+	}
 
 	/// <summary>
 	/// Whether a derived fixture has replaced the hook above, so that nothing tells this class that a test finished.

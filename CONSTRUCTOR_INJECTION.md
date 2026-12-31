@@ -91,6 +91,9 @@ All parameters of a test class come from one fixture derived from `TestBedFixtur
 
 If the nearest level has several such fixtures, a required service fails the test with a message that says how to choose.
 
+[`[ServiceData]`](README.md#theory-data-from-services) (11.2+), which passes services to the method behind the rows of a
+theory, uses the same rules, whether or not constructor injection is turned on.
+
 ### Lifetime
 
 The services come from a scope that belongs to the test. Each row of a theory is a test of its own. The scope is disposed

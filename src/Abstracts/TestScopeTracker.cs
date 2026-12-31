@@ -2,7 +2,8 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 
 /// <summary>
 /// Owns the service scopes a fixture creates on behalf of tests: each one is released when its test
-/// finishes, or with the fixture if it was created outside a test. Safe to use from tests running in parallel.
+/// finishes, or with the fixture if it was created outside a test. The scopes behind the rows of a theory belong to its
+/// test method instead. Safe to use from tests running in parallel.
 /// </summary>
 internal sealed class TestScopeTracker
 {
@@ -23,12 +24,17 @@ internal sealed class TestScopeTracker
 	/// <summary>
 	/// Takes ownership of <paramref name="scope"/> on behalf of the test that is running, if any.
 	/// </summary>
-	public void Track(AsyncServiceScope scope)
+	public void Track(AsyncServiceScope scope) => Track(scope, CurrentTest);
+
+	/// <summary>
+	/// Takes ownership of <paramref name="scope"/> on behalf of <paramref name="owner"/>, whose scopes are then released by
+	/// <see cref="DisposeTestScopesAsync"/>, as those of a test are.
+	/// </summary>
+	public void Track(AsyncServiceScope scope, object owner)
 	{
-		var test = CurrentTest;
 		lock (_lock)
 		{
-			GetOrAddTest(test).All.Add(scope);
+			GetOrAddTest(owner).All.Add(scope);
 		}
 	}
 
