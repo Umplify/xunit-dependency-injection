@@ -218,8 +218,9 @@ public T GetService<T>(ITestOutputHelper testOutputHelper);
 ```
 
 `GetScopedService<T>` resolves from a new scope on every call. The scope is disposed when the test that made the
-call has finished, after the test class's own cleanup, or with the fixture when no test was running. To control
-the lifetime yourself, or to resolve several services from the same scope, use an async scope.
+call has finished, after the test class's own cleanup, or with the fixture when no test was running. If you
+construct a fixture yourself instead of letting xUnit.net create it, its scopes are released when you dispose it.
+To release a service earlier, or to resolve several services from the same scope, use an async scope.
 
 To access async scopes simply call the following method in the abstract fixture class:
 

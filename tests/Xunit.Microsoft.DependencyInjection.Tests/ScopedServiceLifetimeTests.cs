@@ -14,6 +14,36 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     private static IXunitTest CurrentTest => (IXunitTest)TestContext.Current.Test!;
 
     [Fact]
+    public async Task DisposeAsync_WhenAScopedServiceFailsToDispose_StillRunsTheDerivedFixturesDispose()
+    {
+        var fixture = new FailingScopeFixture();
+        Assert.NotNull(fixture.GetScopedService<FailsToDispose>(TestContext.Current.TestOutputHelper!));
+
+        await Assert.ThrowsAsync<NotSupportedException>(async () => await fixture.DisposeAsync());
+
+        Assert.True(fixture.DerivedDisposeRan);
+    }
+
+    private sealed class FailingScopeFixture : TestBedFixture
+    {
+        public bool DerivedDisposeRan { get; private set; }
+
+        protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+            => services.AddScoped<FailsToDispose>();
+
+        protected override void Dispose(bool disposing)
+        {
+            DerivedDisposeRan = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class FailsToDispose : IDisposable
+    {
+        public void Dispose() => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task Service_IsAliveUntilItsTestFinishes()
     {
         await using var fixture = new ScopedFixture();

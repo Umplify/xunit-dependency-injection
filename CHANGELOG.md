@@ -25,10 +25,14 @@ Bug fix, no breaking changes.
   the calling test has finished, including the test class's own cleanup, or until the fixture is disposed when
   no test is running. Each call still gets its own scope. (#353)
   - Scoped services are now disposed later than before, and asynchronously, so services that only implement
-    `IAsyncDisposable` work too. An exception thrown while disposing one is reported when the test finishes.
+    `IAsyncDisposable` work too. An exception thrown while disposing one fails the test that requested it.
+  - A test that calls `GetScopedService<T>` several times now holds all of those scopes until it finishes. If a
+    scoped service holds something exclusive, such as a locked file, use `GetAsyncScope()` to release it earlier.
+  - Scopes of a fixture you construct yourself are released when you dispose that fixture.
   - `TestBedFixture` now implements xUnit.net's `INotifyTestLifecycleAsync`. A fixture that already implements
     that interface keeps working, but its scopes are released with the fixture rather than after each test.
-  - `TestBedFixture.DisposeAsync()` now disposes the scopes and the container even if `DisposeAsyncCore()` throws.
+  - `TestBedFixture.DisposeAsync()` now runs every cleanup step, including a derived fixture's
+    `Dispose(bool)`, even if an earlier one such as `DisposeAsyncCore()` throws.
 
 ## [11.0.0] - 2026-11-20
 

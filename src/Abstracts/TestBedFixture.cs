@@ -117,6 +117,8 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <remarks>
 	/// Every call creates its own scope. The scope is disposed after the test class has been disposed, so the
 	/// service can still be used in the test class's own cleanup. Do not keep it for use in a later test.
+	/// This applies to fixtures that xUnit.net creates. The scopes of a fixture you construct yourself are
+	/// released when you dispose that fixture.
 	/// </remarks>
 	/// <param name="testOutputHelper">The test output helper used for logging and provider access.</param>
 	/// <returns>The service, or <see langword="null"/> if it is not registered.</returns>
@@ -180,11 +182,17 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		if (!_disposedAsync)
 		{
 			// Scoped services may use singletons while being disposed, so the root provider goes last.
-			await Cleanup.RunAllAsync([DisposeAsyncCore, _testScopes.DisposeAllAsync, DisposeServiceProviderAsync]);
-			Dispose();
+			// Dispose() is a step too, so a failure before it does not skip a derived fixture's Dispose(bool).
+			await Cleanup.RunAllAsync([DisposeAsyncCore, _testScopes.DisposeAllAsync, DisposeServiceProviderAsync, DisposeSynchronously]);
 			_disposedAsync = true;
 		}
 		GC.SuppressFinalize(this);
+	}
+
+	private ValueTask DisposeSynchronously()
+	{
+		Dispose();
+		return default;
 	}
 
 	private async ValueTask DisposeServiceProviderAsync()
