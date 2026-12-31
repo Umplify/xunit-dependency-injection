@@ -48,6 +48,24 @@ internal static class TestFixtures
 		return null;
 	}
 
+	/// <summary>
+	/// Makes the same choice before xUnit.net has gathered the constructor arguments of a test, in a test method that is
+	/// about to start.
+	/// </summary>
+	public static async ValueTask<(TestBedFixture? Fixture, string? ReasonForNone)> SelectAsync(IXunitTestClass testClass)
+	{
+		List<object?> constructorArguments = [];
+		foreach (var parameter in testClass.Constructors?.FirstOrDefault()?.GetParameters() ?? [])
+		{
+			if (IsTestBedFixture(parameter.ParameterType))
+			{
+				constructorArguments.Add(await TestContext.Current.GetFixture(parameter.ParameterType));
+			}
+		}
+		var fixture = Select(testClass, [.. constructorArguments], out var reasonForNone);
+		return (fixture, reasonForNone);
+	}
+
 	/// <summary>The <c>TFixture</c> of a class derived from <see cref="TestBed{TFixture}"/>.</summary>
 	private static Type? GetFixtureTypeOfTestBed(Type testClass)
 	{
@@ -79,11 +97,11 @@ internal static class TestFixtures
 
 	private static TestBedFixture Get(Type fixtureType)
 	{
-		// xUnit.net has created and initialized all declared fixtures before it creates a test class, so there is nothing
+		// xUnit.net has created and initialized all declared fixtures before it runs the methods of a test class, so there is nothing
 		// to wait for. If that ever changes, fail instead of blocking.
 		var fixture = TestContext.Current.GetFixture(fixtureType);
 		return fixture.IsCompletedSuccessfully && fixture.Result is TestBedFixture testBedFixture
 			? testBedFixture
-			: throw new TestPipelineException($"The fixture {fixtureType.Name} is not available while a test class is being created.");
+			: throw new TestPipelineException($"The fixture {fixtureType.Name} is not available yet.");
 	}
 }

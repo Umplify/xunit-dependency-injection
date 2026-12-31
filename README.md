@@ -24,6 +24,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 - 🔍 **Compile-time checks** - Analyzers in the package report `[Inject]` where it would be ignored (from 11.1, see [Compile-time diagnostics](DIAGNOSTICS.md))
 - 🔓 **Parallel-safe fixtures** - A shared `TestBedFixture` builds exactly one container even under xUnit.net v4's `ParallelMode.All`
 - 🪢 **xUnit.net v4 lifecycle hooks** - Fixtures can implement `INotifyTestClassLifecycleAsync` and friends for per-class setup
+- 📋 **Theory data from services** - `[ServiceData]` reads the rows of a theory from a method that takes services (from 11.2, see [Theory data from services](#theory-data-from-services))
 - ⚡ **Async fixture initialization** - Override `InitializeAsyncCore` for async setup that completes before the container is built
 - 🏠 **Generic host fixture** - Run your application's host in tests, with its environments and hosted services ([from 11.2](#testing-an-application-built-on-the-generic-host))
 - 🔄 **Gradual migration** - Adopt new features incrementally without breaking existing tests
@@ -324,6 +325,51 @@ before, constructor injection is off, and tests fail because their constructor a
 [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#constructor-injection-into-test-classes-preview) has the exact rules.
 See `ConstructorInjectionTests.cs`, `ConstructorInjectionClassFixtureTests.cs` and
 `ConstructorInjectionCollectionFixtureTests.cs` in the examples project.
+
+## Theory data from services
+
+From 11.2, `[ServiceData]` supplies the rows of a theory from a static method that takes services as parameters, for
+example a seeded repository or options bound to your configuration:
+
+```csharp
+public class PriceTests(MyTestFixture fixture) : TestBedWithDI<MyTestFixture>(fixture)
+{
+    public static async IAsyncEnumerable<(string, decimal)> Prices(IProductRepository products)
+    {
+        await foreach (var product in products.GetAllAsync())
+        {
+            yield return (product.Name, product.Price);
+        }
+    }
+
+    [Theory]
+    [ServiceData(nameof(Prices))]
+    public void PriceIsPositive(string name, decimal price) => Assert.True(price > 0, name);
+}
+```
+
+**The rows are not listed before the run.** They need a fixture, and xUnit.net creates fixtures only when it runs tests.
+Test Explorer and `--list-tests` therefore show the whole theory as one test, together with the rows of its other data
+attributes, and you cannot select a single row. Once it has run, each row has its own result.
+
+- **Method.** It must be static and not generic. It can be non-public or inherited from a base class. It returns
+  `IEnumerable<T>` or `IAsyncEnumerable<T>`, or a `Task` or `ValueTask` with one of them. A row is an `object[]`, a
+  `TheoryDataRow` or a tuple.
+- **Parameters.** Constants in the attribute, as in `[ServiceData(nameof(Rows), "EUR")]`, are for the first parameters.
+  Each other parameter gets a fixture or a service, which can be keyed, or its default value. If there is none of these,
+  the theory fails with a message that names the method, the parameter and the fixture. `ITestOutputHelper` is not
+  available, because no test is running yet.
+- **Fixture.** The same one as for [constructor injection](#constructor-injection-into-test-classes-preview), which
+  does not have to be turned on.
+- **Lifetime.** The services come from a new scope for each attribute, which is disposed when all tests of the theory have
+  finished. Rows can therefore contain services, but those are shared by the rows, and scoped ones are not the instances
+  that the test itself gets.
+- **Disposable values in rows.** As for any theory, xUnit.net also disposes these itself, after the whole run. A service
+  in a row can therefore be disposed twice.
+
+`Skip`, `Timeout`, `TestDisplayName` and the other properties of xUnit.net's data attributes work as usual. The method is
+called even if `Skip` is set on the attribute; set it on `[Theory]` to avoid that. It is also called for explicit theories
+that do not run. See `ServiceDataTests.cs` in the examples project.
 
 <a id="constructor-dependency-injection"></a>
 
@@ -639,8 +685,9 @@ public class MyHostFixture : TestBedHostFixture
 ```
 
 Everything that takes a `TestBedFixture` takes this fixture too: `TestBed<TFixture>`, `TestBedWithDI<TFixture>` with
-`[Inject]`, and [constructor injection](#constructor-injection-into-test-classes-preview). `Host` returns the `IHost`.
-See `HostFixtureTests.cs` in the examples project.
+`[Inject]`, [constructor injection](#constructor-injection-into-test-classes-preview) and
+[`[ServiceData]`](#theory-data-from-services). `Host` returns the `IHost`. See `HostFixtureTests.cs` in the examples
+project.
 
 **Order.** `InitializeAsyncCore()` runs first, then the host is built and its hosted services start, all before the first
 test. On disposal the hosted services stop first, then `DisposeAsyncCore()` runs, then the container is disposed. To use
@@ -822,6 +869,10 @@ calling it, or throws in its constructor or `InitializeAsync`. In a project that
 [constructor injection](#constructor-injection-into-test-classes-preview) on, they are disposed after the test case in
 these cases too, and the scope behind injected constructor parameters always before `OnTestFinishedAsync`.
 
+From 11.2 the same goes for test methods: prefer `INotifyTestMethodLifecycle`, because `TestBedFixture` uses
+`INotifyTestMethodLifecycleAsync` to dispose the services behind [`[ServiceData]`](#theory-data-from-services). If a
+fixture implements that again, those services last until the fixture is disposed.
+
 ### Other v4 additions worth knowing
 
 * **Test class and method orderers.** `ITestClassOrderer` and `ITestMethodOrderer` join the existing collection
@@ -892,6 +943,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>(_testOutputHelper)`  
 * **Constructor injection (preview)**: See `ConstructorInjectionTests.cs` for a test class that takes services as constructor parameters
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
+* **Theory data from services**: See `ServiceDataTests.cs` for theories whose rows come from a method that takes services
 * **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental creation of service objects with constructor injection
 * **Keyed services**: See `KeyedServicesTests.cs` for keyed service examples
 * **Configuration**: See `UserSecretTests.cs` for configuration and user secrets integration

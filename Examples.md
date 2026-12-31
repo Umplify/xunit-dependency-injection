@@ -9,15 +9,16 @@ This document provides comprehensive examples demonstrating all the ways to use 
 3. [Traditional Fixture-Based Approach](#traditional-fixture-based-approach)
 4. [Property Injection (Recommended)](#property-injection-recommended)
 5. [Keyed Services](#keyed-services)
-6. [Factory Pattern (Experimental)](#factory-pattern-experimental)
-7. [Configuration and User Secrets](#configuration-and-user-secrets)
-8. [Advanced Dependency Injection Patterns](#advanced-dependency-injection-patterns)
-9. [Service Lifetimes](#service-lifetimes)
-10. [Test Ordering](#test-ordering)
-11. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
-12. [xUnit.net v4 Features](#xunitnet-v4-features)
-13. [Logging to Test Output](#logging-to-test-output)
-14. [Generic Host (11.2+)](#generic-host-112)
+6. [Theory Data from Services](#theory-data-from-services)
+7. [Factory Pattern (Experimental)](#factory-pattern-experimental)
+8. [Configuration and User Secrets](#configuration-and-user-secrets)
+9. [Advanced Dependency Injection Patterns](#advanced-dependency-injection-patterns)
+10. [Service Lifetimes](#service-lifetimes)
+11. [Test Ordering](#test-ordering)
+12. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
+13. [xUnit.net v4 Features](#xunitnet-v4-features)
+14. [Logging to Test Output](#logging-to-test-output)
+15. [Generic Host (11.2+)](#generic-host-112)
 
 ## Basic Setup
 
@@ -496,6 +497,48 @@ public class Toyota : ICarMaker
     public string Manufacturer => "Toyota";
 }
 ```
+
+## Theory Data from Services
+
+From 11.2, the rows of a theory can come from a method that takes services as parameters (see `ServiceDataTests.cs`):
+
+```csharp
+public class ServiceDataTests(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
+{
+    [Inject(Required = true)]
+    private ICalculator Calculator { get; set; } = null!;
+
+    public static IEnumerable<TheoryDataRow<int, int, int>> Sums(IOptions<Options> options)
+    {
+        var rate = options.Value.Rate;
+        yield return new(1, 2, rate * 3);
+        yield return new(10, 20, rate * 30) { TestDisplayName = "Larger numbers" };
+    }
+
+    [Theory]
+    [ServiceData(nameof(Sums))]
+    public async Task RowsDependOnConfiguration(int x, int y, int expected)
+        => Assert.Equal(expected, await Calculator.AddAsync(x, y));
+
+    // Constant arguments come first, then the services. Keyed services work as in a constructor.
+    public static async IAsyncEnumerable<(string, ICarMaker)> CarMakers(
+        string suffix, [FromKeyedServices("Porsche")] ICarMaker porsche, [FromKeyedServices("Toyota")] ICarMaker toyota)
+    {
+        yield return ("Porsche" + suffix, porsche);
+        await Task.Yield();
+        yield return ("Toyota" + suffix, toyota);
+    }
+
+    [Theory]
+    [ServiceData(nameof(CarMakers), "!")]
+    public void RowsCanContainServices(string expected, ICarMaker carMaker)
+        => Assert.Equal(expected, carMaker.Manufacturer + "!");
+}
+```
+
+The rows are read when the theory runs, because there is no fixture before that. Test Explorer and `--list-tests` show
+the whole theory as one test until then. The results list every row. The README has
+[the details](README.md#theory-data-from-services).
 
 ## Factory Pattern (Experimental)
 

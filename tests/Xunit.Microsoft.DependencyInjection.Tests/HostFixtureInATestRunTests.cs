@@ -28,6 +28,22 @@ public class HostFixtureInATestRunTests
             run.Events);
     }
 
+    [Fact]
+    public async Task ServicesInTheoryData_AreReleasedWithTheTheory_WhileTheHostIsRunning()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(UsesServiceData));
+
+        Assert.All(run.Results, result => Assert.IsType<ITestPassed>(result, exactMatch: false));
+        Assert.Equal(
+            [
+                "host started",
+                "service 1 created", "row 1 uses service 1", "row 2 uses service 1", "service 1 released",
+                "other test",
+                "host stopped", "fixture disposed",
+            ],
+            run.Events);
+    }
+
     [Theory]
     [InlineData(typeof(InjectsAScopedServiceWithoutAScope), "Cannot resolve scoped service")]
     [InlineData(typeof(UsesAFixtureThatDoesNotStart), "The port is taken.")]
@@ -53,6 +69,19 @@ public class HostFixtureInATestRunTests
         }
 
         protected override void Clear() => Service.Use("cleanup");
+    }
+
+    // Without a scope for each test, so the host would refuse to resolve the service from its root container.
+    [TestMethodOrderer(typeof(TestsOrder.TestPriorityOrderer))]
+    internal class UsesServiceData : IClassFixture<HostFixtureWithoutTestScope>
+    {
+        private static IEnumerable<(int, RecordedService)> Rows(RecordedService service) => [(1, service), (2, service)];
+
+        [Theory, TestOrder(1), ServiceData(nameof(Rows))]
+        public void Test(int row, RecordedService service) => service.Use($"row {row}");
+
+        [Fact, TestOrder(2)]
+        public void OtherTest() => InnerTestRun.Current.Record("other test");
     }
 
     internal class InjectsAScopedServiceWithoutAScope(HostFixtureWithoutTestScope fixture)
