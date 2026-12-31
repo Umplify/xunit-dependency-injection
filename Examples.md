@@ -897,7 +897,7 @@ public class MyTests : TestBed<TestProjectFixture>
     {
         var calculator = _fixture.GetService<ICalculator>(_testOutputHelper);
         var result = await calculator.AddAsync(1, 2);
-        Assert.Equal(3, result);
+        Assert.Equal(30, result); // (1 + 2) * the Rate of 10 in appsettings.json
     }
 }
 ```
@@ -912,7 +912,7 @@ public class MyTests : TestBedWithDI<TestProjectFixture>
     public async Task TestCalculation()
     {
         var result = await Calculator.AddAsync(1, 2);
-        Assert.Equal(3, result);
+        Assert.Equal(30, result); // (1 + 2) * the Rate of 10 in appsettings.json
     }
 }
 ```
