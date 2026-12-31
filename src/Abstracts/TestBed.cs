@@ -45,7 +45,9 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 	/// Releases managed resources. Override to add custom cleanup logic. Unmanaged resources
 	/// should be released only if added by derived classes.
 	/// </summary>
-	/// <param name="disposing">True when called from <see cref="Dispose()"/>; false when from a finalizer.</param>
+	/// <param name="disposing">
+	/// True when called from <see cref="DisposeAsync"/> or <see cref="Dispose()"/>; false when from a finalizer.
+	/// </param>
 	protected virtual void Dispose(bool disposing)
 	{
 		if (!_disposedValue)
@@ -71,9 +73,11 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 	}
 
 	/// <summary>
-	/// Asynchronously disposes resources. Calls <see cref="DisposeAsyncCore"/> once.
+	/// Asynchronously disposes resources. Calls <see cref="DisposeAsyncCore"/>, then <see cref="Dispose(bool)"/> and so
+	/// <see cref="Clear"/>, once each. Every step runs even if an earlier one throws.
 	/// </summary>
 	/// <remarks>
+	/// xUnit.net calls this after each test, and does not call <see cref="Dispose()"/> as well.
 	/// If the fixture has replaced the hook with which <see cref="TestBedFixture"/> releases the service scopes of a
 	/// test, this releases them as its last step.
 	/// </remarks>
@@ -81,10 +85,17 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 	{
 		if (!_disposedAsync)
 		{
-			await Cleanup.RunAllAsync([DisposeAsyncCore, ReleaseScopesOfTheTestAsync]);
+			await Cleanup.RunAllAsync([DisposeAsyncCore, DisposeSynchronously, ReleaseScopesOfTheTestAsync]);
 			GC.SuppressFinalize(this);
 			_disposedAsync = true;
 		}
+	}
+
+	// xUnit.net calls only DisposeAsync on a class that has both, so the synchronous cleanup has to run from there.
+	private ValueTask DisposeSynchronously()
+	{
+		Dispose(disposing: true);
+		return default;
 	}
 
 	/// <summary>
@@ -102,7 +113,8 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 	}
 
 	/// <summary>
-	/// Override to clear managed resources created by a derived test class.
+	/// Override to clear managed resources created by a derived test class. Runs once after each test, after
+	/// <see cref="DisposeAsyncCore"/>. The services of the test can still be used.
 	/// </summary>
 	protected virtual void Clear() { }
 
