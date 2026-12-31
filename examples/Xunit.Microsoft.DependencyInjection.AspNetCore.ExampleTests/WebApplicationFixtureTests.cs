@@ -8,10 +8,10 @@ namespace Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests;
 /// </summary>
 public class WebApplicationFixtureTests(ExampleWebAppFixture fixture) : TestBedWithDI<ExampleWebAppFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private IExchangeRates Rates { get; set; } = null!;
 
-    [Inject(Required = true)]
+    [Inject]
     private PriceCalculator Calculator { get; set; } = null!;
 
     [Fact]

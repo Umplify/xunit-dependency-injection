@@ -135,14 +135,15 @@ public class PerTestScopeInATestRunTests
 
     /// <summary>
     /// xUnit.net does not dispose an instance whose constructor or InitializeAsync failed. If the fixture's
-    /// notification is replaced as well, nothing says that the test finished, so the fixture releases the scope.
+    /// notification is replaced as well, nothing says that the test finished, but its test case also does.
     /// </summary>
     [Theory]
     [InlineData(typeof(ConstructorThrows), true)]
-    [InlineData(typeof(ConstructorThrowsAndHookIsReplaced), false)]
+    [InlineData(typeof(ConstructorThrowsAndHookIsReplaced), true)]
+    [InlineData(typeof(ConstructorThrowsAndBothHooksAreReplaced), false)]
     [InlineData(typeof(InitializeThrows), true)]
-    [InlineData(typeof(InitializeThrowsAndHookIsReplaced), false)]
-    public async Task SetupFails_ScopeIsReleasedWithTheTestUnlessTheHookIsReplaced(Type testClass, bool withTheTest)
+    [InlineData(typeof(InitializeThrowsAndHookIsReplaced), true)]
+    public async Task SetupFails_ScopeIsReleasedWithTheTestUnlessAllHooksAreReplaced(Type testClass, bool withTheTest)
     {
         var run = await InnerTestRun.RunAsync(testClass);
 
@@ -165,6 +166,9 @@ public class PerTestScopeInATestRunTests
     internal class ConstructorThrows(ScopeOnFixture fixture) : ConstructorThrows<ScopeOnFixture>(fixture);
 
     internal class ConstructorThrowsAndHookIsReplaced(ScopeOnHookFixture fixture) : ConstructorThrows<ScopeOnHookFixture>(fixture);
+
+    internal class ConstructorThrowsAndBothHooksAreReplaced(ScopeOnBothHooksFixture fixture)
+        : ConstructorThrows<ScopeOnBothHooksFixture>(fixture);
 
     internal abstract class InitializeThrows<TFixture>(TFixture fixture) : TestBedWithDI<TFixture>(fixture), IAsyncLifetime
         where TFixture : TestBedFixture

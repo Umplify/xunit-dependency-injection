@@ -15,6 +15,10 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	/// <param name="testOutputHelper">The test output helper</param>
 	/// <param name="additionalParameters">Additional parameters to pass to the constructor</param>
 	/// <returns>An instance of T with dependencies injected</returns>
+	/// <exception cref="InvalidOperationException">
+	/// No constructor can be used. Or a parameter needs a scoped service while the container validates scopes, as it does by
+	/// default from 12.0. Pass that service in <paramref name="additionalParameters"/>.
+	/// </exception>
 	public T CreateTestInstance<T>(ITestOutputHelper testOutputHelper, params object[] additionalParameters)
 		where T : class
 	{
@@ -29,6 +33,10 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	/// <param name="testOutputHelper">The test output helper</param>
 	/// <param name="additionalParameters">Additional parameters to pass to the constructor</param>
 	/// <returns>An instance of the specified type with dependencies injected</returns>
+	/// <exception cref="InvalidOperationException">
+	/// No constructor can be used. Or a parameter needs a scoped service while the container validates scopes, as it does by
+	/// default from 12.0. Pass that service in <paramref name="additionalParameters"/>.
+	/// </exception>
 	public object CreateTestInstance(Type testType, ITestOutputHelper testOutputHelper, params object[] additionalParameters)
 	{
 		var serviceProvider = GetServiceProvider(testOutputHelper);
@@ -48,7 +56,10 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 	/// (public &amp; non-public) and resolving parameters from provided instances, test output helper,
 	/// the fixture itself or the service provider (including keyed services when annotated).
 	/// </summary>
-	/// <exception cref="InvalidOperationException">Thrown when no suitable constructor can be satisfied.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// Thrown when no suitable constructor can be satisfied, or when a parameter needs a scoped service that the root
+	/// container refuses. Trying the next constructor would hide that.
+	/// </exception>
 	private object CreateInstance(Type testType, IServiceProvider serviceProvider, ITestOutputHelper testOutputHelper, params object[] additionalParameters)
 	{
 		// Find the best constructor (including internal constructors)
@@ -65,6 +76,7 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 			foreach (var parameter in parameters)
 			{
 				object? arg = null;
+				var isKeyed = false;
 
 				// Check if this parameter is provided in additionalParameters
 				var additionalParam = additionalParameters.FirstOrDefault(p => p?.GetType().IsAssignableTo(parameter.ParameterType) == true);
@@ -108,6 +120,7 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 
 						if (keyValue != null && keyValue is string key)
 						{
+							isKeyed = true;
 							// Use the fixture's existing GetKeyedService method instead of reflection
 							try
 							{
@@ -128,9 +141,24 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 							arg = serviceProvider.GetService(parameter.ParameterType);
 						}
 					}
-					catch
+					catch (Exception exception) when (!ScopeErrors.IsScopeError(exception.GetBaseException()))
 					{
 						arg = null;
+					}
+					catch (Exception exception)
+					{
+						// Without the wrappers of reflection and of GetKeyedService.
+						var error = exception.GetBaseException();
+						var source = isKeyed
+							? $"ServiceProvider.GetKeyedService<{parameter.ParameterType.Name}>(key) of a scope from GetAsyncScope()"
+							: $"GetScopedService<{parameter.ParameterType.Name}>()";
+						throw new InvalidOperationException(
+							$"Cannot create {testType.Name}: resolving its constructor parameter {parameter.ParameterType.Name} {parameter.Name} " +
+							$"from {GetType().Name} failed. {error.Message}" +
+							ScopeErrors.GetAdvice(error, parameter.ParameterType, this,
+								$"{nameof(CreateTestInstance)} uses the root container, which does not provide scoped services. Pass the " +
+								$"service as an additional parameter instead, for example the result of {source}."),
+							error);
 					}
 				}
 

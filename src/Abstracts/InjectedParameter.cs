@@ -32,7 +32,8 @@ internal static class InjectedParameter
 		{
 			throw new InvalidOperationException(
 				$"Cannot inject the {kind} {Describe(parameter)} of {owner}: resolving it from " +
-				$"{fixture.GetType().Name} failed. {exception.Message}", exception);
+				$"{fixture.GetType().Name} failed. {exception.Message}" +
+				ScopeErrors.GetAdvice(exception, parameter.ParameterType, fixture, insteadOfRoot: null), exception);
 		}
 		if (service is null && !hasDefault)
 		{

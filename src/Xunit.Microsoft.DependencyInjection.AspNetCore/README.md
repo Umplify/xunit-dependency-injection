@@ -18,7 +18,7 @@ public class ShopFixture : TestBedWebApplicationFixture<Program>
 
 public class OrderTests(ShopFixture fixture) : TestBedWithDI<ShopFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private IPaymentGateway Payments { get; set; } = null!; // the instance that the endpoints use
 
     [Fact]

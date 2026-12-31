@@ -74,9 +74,9 @@ public class InATestRunTests
     [TestMethodOrderer(typeof(TestsOrder.TestPriorityOrderer))]
     internal class UsesScopes(RecordingFixture fixture) : TestBedWithDI<RecordingFixture>(fixture)
     {
-        [Inject(Required = true)] private ScopedService Service { get; set; } = null!;
+        [Inject] private ScopedService Service { get; set; } = null!;
 
-        [Inject(Required = true)] private IGreeter Greeter { get; set; } = null!;
+        [Inject] private IGreeter Greeter { get; set; } = null!;
 
         private static IEnumerable<(int, string)> Rows(IGreeter greeter, ScopedService service) => [(1, greeter.Greet()), (2, service.Id.ToString())];
 

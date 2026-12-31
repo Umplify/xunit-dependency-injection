@@ -20,6 +20,39 @@ public class ApplicationTests
         Assert.Same(fixture.Server.Services.GetRequiredService<IGreeter>(), fixture.GetService<IGreeter>());
     }
 
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public async Task Validation_IsUpToTheApplication(string environment, bool validates)
+    {
+        await using var fixture = await new ConfigurableFixture { Environment = environment }.StartAsync();
+
+        if (validates)
+        {
+            Assert.Throws<InvalidOperationException>(() => fixture.GetService<ScopedService>());
+        }
+        else
+        {
+            Assert.NotNull(fixture.GetService<ScopedService>());
+        }
+        Assert.NotNull(fixture.GetScopedService<ScopedService>());
+    }
+
+    [Fact]
+    public async Task RegistrationsAreValidated_WhenTheApplicationStarts()
+    {
+        await using var fixture = new ConfigurableFixture { Services = services => services.AddSingleton<NeedsAnUnknownService>() };
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => fixture.StartAsync());
+
+        Assert.Contains(nameof(NeedsAnUnknownService), exception.ToString());
+    }
+
+    private sealed class NeedsAnUnknownService(IFormatProvider unknown)
+    {
+        public IFormatProvider Unknown { get; } = unknown;
+    }
+
     [Fact]
     public async Task WithoutAReplacement_TheApplicationUsesItsOwnService()
     {

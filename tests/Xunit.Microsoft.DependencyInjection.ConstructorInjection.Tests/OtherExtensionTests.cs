@@ -144,6 +144,47 @@ public class OtherExtensionTests
         }
     }
 
+    /// <summary>
+    /// The same without the assembly attribute. The fixture has to hear by itself that the test case finished, or the
+    /// scopes of all tests would pile up until the fixture is disposed.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(UITestsWithInjectedProperties))]
+    [InlineData(typeof(UITestsWithGetScopedService))]
+    public async Task ConstructorInjectionIsOff_ScopesOfUITestsAreReleasedWithTheTestCase(Type testClass)
+    {
+        var run = await InnerTestRun.RunAsync(testClass, assemblyFixtures: []);
+
+        run.AssertPassed(count: 2);
+        Assert.Equal(
+            [
+                "service 1 created", "test uses service 1", "service 1 released",
+                "service 2 created", "test uses service 2", "service 2 released",
+                "fixture disposed",
+            ],
+            run.Events);
+    }
+
+    internal class UITestsWithInjectedProperties(ScopeOnFixture fixture) : TestBedWithDI<ScopeOnFixture>(fixture)
+    {
+        [Inject] private RecordedService Service { get; set; } = null!;
+
+        [UIFact]
+        public void Test() => Service.Use("test");
+
+        [UIFact]
+        public void Another() => Service.Use("test");
+    }
+
+    internal class UITestsWithGetScopedService(ScopeOffFixture fixture) : TestBed<ScopeOffFixture>(fixture)
+    {
+        [UIFact]
+        public void Test() => _fixture.GetScopedService<RecordedService>()!.Use("test");
+
+        [UIFact]
+        public void Another() => _fixture.GetScopedService<RecordedService>()!.Use("test");
+    }
+
     [Fact]
     public async Task CombinatorialData_EachCombinationHasItsOwnScope()
     {

@@ -21,7 +21,7 @@ internal static class Descriptors
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "The library sets [Inject] properties through their setter, which can have any accessibility. A property without one is skipped, even with Required = true.",
+        description: "The library sets [Inject] properties through their setter, which can have any accessibility. A property without one is skipped, although it is required.",
         helpLinkUri: HelpLink("xudi1001"));
 
     public static readonly DiagnosticDescriptor InjectOutsideTestBedWithDI = new(

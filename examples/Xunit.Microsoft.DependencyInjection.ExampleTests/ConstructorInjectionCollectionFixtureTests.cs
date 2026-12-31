@@ -20,5 +20,5 @@ public class ConstructorInjectionCollectionFixtureTests(ISingletonService single
 
     [Fact]
     public void ScopedServiceIsNotShared()
-        => Assert.NotSame(fixture.GetService<IScopedService>(), scoped);
+        => Assert.NotSame(fixture.GetScopedService<IScopedService>(), scoped);
 }

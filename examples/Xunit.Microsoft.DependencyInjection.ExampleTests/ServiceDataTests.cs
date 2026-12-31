@@ -9,7 +9,7 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 /// </summary>
 public class ServiceDataTests(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private ICalculator Calculator { get; set; } = null!;
 
     public static IEnumerable<TheoryDataRow<int, int, int>> Sums(IOptions<Options> options)

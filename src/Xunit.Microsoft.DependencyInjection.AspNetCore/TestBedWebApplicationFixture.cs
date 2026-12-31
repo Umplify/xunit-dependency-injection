@@ -34,6 +34,11 @@ namespace Xunit.Microsoft.DependencyInjection.AspNetCore;
 /// Logs go to the output of the test that sent the request, and not to the console, the debugger or the event log.
 /// Ctrl+C is left to the test runner.
 /// </para>
+/// <para>
+/// In the default environment, <c>Development</c>, the container validates its registrations when it is built, and scoped
+/// services cannot be resolved from the root container. To change the validation, override
+/// <see cref="TestBedFixture.GetServiceProviderOptions"/>. A request has a scope of its own, which is not the one of the test.
+/// </para>
 /// </remarks>
 /// <typeparam name="TProgram">
 /// The <c>Program</c> class of the application, or any other class of its assembly.
@@ -79,16 +84,8 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 	/// </summary>
 	protected sealed override bool UseStandardConfigurationPrecedence => true;
 
-	/// <summary>
-	/// Whether each test gets its own service scope. Defaults to <see langword="true"/> here, as in a
-	/// <see cref="TestBedHostFixture"/>, because an application does not resolve scoped services from its root container
-	/// in <c>Development</c>.
-	/// </summary>
-	/// <remarks>
-	/// <see cref="TestBedFixture.UsePerTestScope"/> describes the scope. A request has a scope of its own.
-	/// Preview: this may change in any 11.x release.
-	/// </remarks>
-	protected override bool UsePerTestScope => true;
+	// The application decides, which depends on the environment.
+	internal override ServiceProviderOptions? DefaultServiceProviderOptions => null;
 
 	/// <summary>
 	/// Creates a client for the application, which is disposed with the fixture. Safe to call from parallel tests.

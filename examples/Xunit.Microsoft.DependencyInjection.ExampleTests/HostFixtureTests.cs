@@ -9,13 +9,13 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 /// </summary>
 public class HostFixtureTests(CatalogHostFixture fixture) : TestBedWithDI<CatalogHostFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private Catalog Catalog { get; set; } = null!;
 
-    [Inject(Required = true)]
+    [Inject]
     private IOptions<CatalogOptions> Options { get; set; } = null!;
 
-    [Inject(Required = true)]
+    [Inject]
     private IScopedService ScopedService { get; set; } = null!;
 
     [Fact]
@@ -50,7 +50,7 @@ public class HostFixtureTests(CatalogHostFixture fixture) : TestBedWithDI<Catalo
 /// <summary>Example showing how a fixture selects another environment.</summary>
 public class HostFixtureEnvironmentTests(ProductionCatalogHostFixture fixture) : TestBedWithDI<ProductionCatalogHostFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private IOptions<CatalogOptions> Options { get; set; } = null!;
 
     [Fact]

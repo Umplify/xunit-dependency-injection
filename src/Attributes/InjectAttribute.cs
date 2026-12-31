@@ -12,12 +12,12 @@ public sealed class InjectAttribute : Attribute
 	public string? Key { get; init; }
 
 	/// <summary>
-	/// When <see langword="true"/>, constructing the test class fails with an
+	/// When <see langword="true"/> (the default from 12.0), constructing the test class fails with an
 	/// <see cref="InvalidOperationException"/> naming the property, the service type and the fixture
-	/// if the service cannot be resolved. When <see langword="false"/> (the default) the property is
-	/// left <see langword="null"/>.
+	/// if the service cannot be resolved. When <see langword="false"/>, as in 11.x, the property keeps
+	/// its initial value, normally <see langword="null"/>.
 	/// </summary>
-	public bool Required { get; init; }
+	public bool Required { get; init; } = true;
 
 	/// <summary>
 	/// Initializes a new instance of the InjectAttribute

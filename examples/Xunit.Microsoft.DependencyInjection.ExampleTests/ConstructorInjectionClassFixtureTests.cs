@@ -33,7 +33,7 @@ public class ConstructorInjectionClassFixtureTests(ScopedLifetimeFixture fixture
 public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScopedService service)
     : TestBedWithDI<TestProjectFixture>(fixture)
 {
-    [Inject(Required = true)]
+    [Inject]
     private IScopedService Property { get; set; } = null!;
 
     [Fact]

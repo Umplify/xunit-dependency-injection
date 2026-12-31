@@ -100,12 +100,18 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 		}
 	}
 
+	private const string OptionalPropertyAdvice = " If the test can do without it, set Required = false on [Inject].";
+
 	private object ResolveRequiredService(PropertyInfo property, string? key)
 	{
 		var target = $"Cannot inject required property {property.DeclaringType?.Name}.{property.Name}";
 		var service = string.IsNullOrEmpty(key)
 			? property.PropertyType.Name
 			: $"{property.PropertyType.Name} with key \"{key}\"";
+		if (_fixture is null)
+		{
+			throw new InvalidOperationException($"{target}: the test class was created without a fixture.{OptionalPropertyAdvice}");
+		}
 		object? resolved;
 		try
 		{
@@ -113,16 +119,29 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 		}
 		catch (Exception exception)
 		{
+			// The way out for other errors is of no use for this one: the property would only be null.
+			var advice = ScopeErrors.IsScopeError(exception)
+				? ScopeErrors.GetAdvice(exception, property.PropertyType, _fixture, InsteadOfRoot)
+				: OptionalPropertyAdvice;
 			throw new InvalidOperationException(
-				$"{target}: resolving {service} from {typeof(TFixture).Name} failed. {exception.Message}", exception);
+				$"{target}: resolving {service} from {typeof(TFixture).Name} failed. {exception.Message}{advice}", exception);
 		}
 		return resolved ?? throw new InvalidOperationException(
-			$"{target}: {service} is not registered in {typeof(TFixture).Name}.");
+			$"{target}: {service} is not registered in {typeof(TFixture).Name}.{OptionalPropertyAdvice}");
 	}
 
 	/// <summary>The scope of the test if the fixture gives it one, otherwise the fixture's root provider.</summary>
 	private IServiceProvider GetServices()
 		=> (_testScope ??= _fixture.GetTestScopeIfEnabled(_test, _testOutputHelper)) ?? _fixture.GetServiceProvider(_testOutputHelper);
+
+	/// <summary>
+	/// What to do if the root container refuses a scoped service. <see langword="null"/> if the test has a scope.
+	/// </summary>
+	private string? InsteadOfRoot
+		=> _testScope is null
+			? $"The test class uses the root container, which does not provide scoped services, because UsePerTestScope is false in " +
+				$"{_fixture.GetType().Name}. Let it be true, which is the default, or resolve the service from a scope of GetAsyncScope()."
+			: null;
 
 	private object? ResolveServiceCore(Type serviceType, string? key)
 	{
@@ -133,9 +152,13 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	}
 
 	/// <summary>
-	/// Resolves a service from the fixture's service provider, or from the scope of the test if the fixture sets
-	/// <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
+	/// Resolves a service from the scope of the test, or from the fixture's service provider if the fixture turns
+	/// <see cref="TestBedFixture.UsePerTestScope"/> off and no constructor parameters were injected.
 	/// </summary>
+	/// <remarks>
+	/// If the container refuses because it validates scopes, the result is <see langword="null"/> too, and the test output
+	/// says why.
+	/// </remarks>
 	/// <param name="serviceType">The type of service to resolve</param>
 	/// <param name="key">Optional key for keyed services</param>
 	/// <returns>The resolved service instance or null</returns>
@@ -145,20 +168,42 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 		{
 			return ResolveServiceCore(serviceType, key);
 		}
-		catch
+		catch (Exception exception)
 		{
 			// Return null if service cannot be resolved
+			if (ScopeErrors.IsScopeError(exception))
+			{
+				WriteToTestOutput(
+					$"{serviceType.Name} was not resolved from {_fixture.GetType().Name}. {exception.Message}" +
+					ScopeErrors.GetAdvice(exception, serviceType, _fixture, InsteadOfRoot));
+			}
 			return null;
 		}
 	}
 
+	private void WriteToTestOutput(string message)
+	{
+		try
+		{
+			_testOutputHelper?.WriteLine(message);
+		}
+		catch (InvalidOperationException)
+		{
+			// The test has finished.
+		}
+	}
+
 	/// <summary>
-	/// Resolves a service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope of
-	/// the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
+	/// Resolves a service of type <typeparamref name="T"/> from the scope of the test, or from the fixture's service provider
+	/// if the fixture turns <see cref="TestBedFixture.UsePerTestScope"/> off and no constructor parameters were injected.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <returns>The resolved service instance</returns>
-	protected T? GetService<T>() => GetServices().GetService<T>();
+	protected T? GetService<T>()
+	{
+		var services = GetServices();
+		return ScopeErrors.Explain(_fixture, InsteadOfRoot, services.GetService<T>);
+	}
 
 	/// <summary>
 	/// Convenience helper to resolve a scoped service of type <typeparamref name="T"/> from a new scope that
@@ -169,11 +214,15 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	protected T? GetScopedService<T>() => _fixture.GetScopedService<T>(_testOutputHelper);
 
 	/// <summary>
-	/// Resolves a keyed service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope
-	/// of the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
+	/// Resolves a keyed service of type <typeparamref name="T"/> from the scope of the test, or from the fixture's service
+	/// provider if the fixture turns <see cref="TestBedFixture.UsePerTestScope"/> off and no constructor parameters were injected.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <param name="key">The service key</param>
 	/// <returns>The resolved service instance</returns>
-	protected T? GetKeyedService<T>(string key) => GetServices().GetKeyedService<T>(key);
+	protected T? GetKeyedService<T>(string key)
+	{
+		var services = GetServices();
+		return ScopeErrors.Explain(_fixture, InsteadOfRoot, () => services.GetKeyedService<T>(key));
+	}
 }

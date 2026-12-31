@@ -1,9 +1,8 @@
 namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 
 /// <summary>
-/// Turns on the container's own checks: scoped services may not be resolved from the root
-/// provider (which would silently turn them into singletons), and every registration is
-/// validated when the container is built.
+/// Validates every registration when the container is built. <c>ValidateScopes</c>, which is on by default from 12.0,
+/// has to be given too, because the options replace the default ones.
 /// </summary>
 public class ValidatingFixture : TestBedFixture
 {
