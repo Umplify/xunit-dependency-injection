@@ -31,9 +31,12 @@ using Xunit.Microsoft.DependencyInjection.Attributes;
 [assembly: AssemblyFixture(typeof(TestProjectFixture))]
 ```
 
-For many test projects, `Directory.Build.props` can add it instead:
+If a folder contains only test projects, its `Directory.Build.props` can add the attribute to all of them instead:
 
 ```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);XUDI0002</NoWarn>
+</PropertyGroup>
 <ItemGroup>
   <AssemblyAttribute Include="Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjectionAttribute" />
 </ItemGroup>
