@@ -16,6 +16,7 @@ Run these from the repository root:
 dotnet build src/Xunit.Microsoft.DependencyInjection.sln   # library, analyzers, unit tests and example tests
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests
+dotnet test tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
 dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj --configuration Release
 ```
@@ -66,11 +67,21 @@ var simpleService = _fixture.CreateTestInstance<SimpleService>(_testOutputHelper
 var result = await simpleService.CalculateAsync(10, 5);
 ```
 
+### 4. Constructor Injection (Preview, `ConstructorInjectionTests.cs`)
+`[assembly: EnableConstructorInjection]` turns it on for a test project. The attribute is experimental, so it needs `#pragma warning disable XUDI0002`. Services come from the class, collection or assembly fixture.
+```csharp
+public class ConstructorInjectionTests(ICalculator calculator, [FromKeyedServices("Porsche")] ICarMaker porsche)
+{
+    [Fact]
+    public void KeyedServiceIsInjected() => Assert.Equal("Porsche", porsche.Manufacturer);
+}
+```
+
 ## Validation
 
 After making any changes to the library code:
 1. Build the solution and check that there are no warnings
-2. Run the three test projects and check that every test passes
+2. Run the four test projects and check that every test passes
 3. Run `dotnet format`
 4. Run `dotnet pack` to ensure the library can be packaged
 
@@ -82,6 +93,7 @@ After making any changes to the library code:
 - `analyzers/Xunit.Microsoft.DependencyInjection.Analyzers/` - Roslyn analyzers, packed into the library's package
 - `tests/Xunit.Microsoft.DependencyInjection.Tests/` - Unit tests of library behaviour
 - `tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/` - Unit tests of the analyzers
+- `tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests/` - Unit tests of constructor injection into test classes, in an assembly that turns it on
 - `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` - Working examples, one test class per feature, and the source of the documentation snippets
 - `README.md`, `Examples.md`, `CONSTRUCTOR_INJECTION.md` - Documentation of the public API
 - `azure-pipeline-PR.yml` - Azure Pipelines PR validation

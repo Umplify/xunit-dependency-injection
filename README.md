@@ -6,11 +6,12 @@
 
 Xunit does not support any built-in dependency injection features, therefore developers have to come up with a solution to recruit their favourite dependency injection framework in their tests.
 
-This library brings **Microsoft's dependency injection container** to Xunit by leveraging Xunit's fixture pattern and provides **three approaches** for dependency injection in your tests:
+This library brings **Microsoft's dependency injection container** to Xunit by leveraging Xunit's fixture pattern and provides **four approaches** for dependency injection in your tests:
 
 1. **🆕 Property Injection (Recommended)** - Clean, declarative syntax using `[Inject]` attributes on properties
-2. **🔧 Traditional Fixture-Based** - Access services via `_fixture.GetService<T>(_testOutputHelper)` (fully backward compatible)
-3. **⚡ Factory Pattern** - Create service objects with constructor injection from the fixture's container (experimental)
+2. **🧩 Constructor Injection (Preview)** - Take services as constructor parameters of the test class, from 11.1 ([how to turn it on](#constructor-injection-into-test-classes-preview))
+3. **🔧 Traditional Fixture-Based** - Access services via `_fixture.GetService<T>(_testOutputHelper)` (fully backward compatible)
+4. **⚡ Factory Pattern** - Create service objects with constructor injection from the fixture's container (experimental)
 
 ## ✨ Key Features
 
@@ -182,6 +183,7 @@ protected override ServiceProviderOptions? GetServiceProviderOptions()
 With `ValidateScopes` on, resolve scoped services through a scope (`GetAsyncScope()`) rather than
 `GetService<T>()`. See `ServiceProviderOptionsTests.cs` in the examples project. `[Inject]` cannot provide
 scoped services either, unless the fixture also gives [each test its own scope](#a-scope-for-each-test-preview).
+[Constructor injection](#constructor-injection-into-test-classes-preview) can.
 
 #### A scope for each test (preview)
 
@@ -203,6 +205,9 @@ theory is a test of its own. The scope is disposed after the test class has been
 still use its services for cleanup. A service that fails to dispose fails the test. If a test times out, xUnit.net
 abandons it while it is still running, and its scope is disposed at that point. If you construct a fixture yourself,
 its scopes are released when you dispose it.
+
+A test class that uses [constructor injection](#constructor-injection-into-test-classes-preview) gets the test's
+scope whatever `UsePerTestScope` says.
 
 This is a preview: it may change in any 11.x release. It is planned to become the default in 12.0. See
 `PerTestScopeTests.cs` in the examples project.
@@ -272,6 +277,50 @@ You can call the following method to access the keyed already-wired up services:
 ```csharp
 T? GetKeyedService<T>([DisallowNull] string key, ITestOutputHelper testOutputHelper);
 ```
+
+## Constructor injection into test classes (preview)
+
+From 11.1 a test class can take services as constructor parameters, as any other class does. It needs no base class.
+Turn this on once for the test project:
+
+```csharp
+using Xunit;
+using Xunit.Microsoft.DependencyInjection.Attributes;
+
+#pragma warning disable XUDI0002 // Constructor injection is a preview
+[assembly: EnableConstructorInjection]
+#pragma warning restore XUDI0002
+
+// Optional: supplies every test class that has no fixture of its own
+[assembly: AssemblyFixture(typeof(MyTestFixture))]
+```
+
+```csharp
+public class MyTests(IMyService myService, [FromKeyedServices("key")] IMyOtherService other, ITestOutputHelper output)
+{
+    [Fact]
+    public async Task TestMyService() => Assert.NotNull(await myService.DoSomethingAsync());
+}
+```
+
+xUnit.net still supplies fixtures and `ITestOutputHelper`; the container supplies the other parameters. If a service is
+not registered, an optional parameter keeps its default. A required one fails the test, with a message that names the
+parameter and the fixture.
+
+- **Fixture.** The services come from the `TFixture` of `TestBed<TFixture>` or `TestBedWithDI<TFixture>`, or from the
+  fixture that the constructor takes, or else from the nearest one: class, collection, then assembly.
+- **Lifetime.** Each test has its own scope, which is disposed after the test class, as described in
+  [A scope for each test](#a-scope-for-each-test-preview). `[Inject]` properties and `GetService<T>()` of the same test
+  class use that scope too.
+- **Other test classes** are not affected, and neither are projects without the attribute.
+
+This is a preview: it may change in any 11.x release. It is tested with xunit.v3 4.0.0 and 4.0.4. It does not support
+Native AOT. If another xUnit.net extension replaces `TypeActivator.Current` without calling the activator that was there
+before, constructor injection is off, and tests fail because their constructor arguments are missing.
+
+[CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#constructor-injection-into-test-classes-preview) has the exact rules.
+See `ConstructorInjectionTests.cs`, `ConstructorInjectionClassFixtureTests.cs` and
+`ConstructorInjectionCollectionFixtureTests.cs` in the examples project.
 
 <a id="constructor-dependency-injection"></a>
 
@@ -418,8 +467,7 @@ You can migrate existing tests gradually:
 
 `TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
 fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes: constructor injection into test classes is not available and is planned in
-[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
+does not create test classes. For those, use [constructor injection](#constructor-injection-into-test-classes-preview).
 
 See [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#factory-created-service-objects-experimental) for the factory-based approach.
 
@@ -485,7 +533,7 @@ public class OutputWritingGateway(ITestContextAccessor testContextAccessor)
 
 ### Preparing Xunit test classes
 
-Your Xunit test class must be derived from ```Xunit.Microsoft.DependencyInjection.Abstracts.TestBed<T>``` class where ```T``` should be your fixture class derived from ```TestBedFixture```.
+Unless it uses [constructor injection](#constructor-injection-into-test-classes-preview), your Xunit test class must be derived from ```Xunit.Microsoft.DependencyInjection.Abstracts.TestBed<T>``` class where ```T``` should be your fixture class derived from ```TestBedFixture```.
 
 Also, the test class should be decorated by the following attribute:
 
@@ -632,7 +680,8 @@ counters, caches, collected output — will interleave across tests.
 
 If you want per-test state, register the service as scoped and let the fixture give
 [each test its own scope](#a-scope-for-each-test-preview) (preview, from 11.1). `[Inject]` and `GetService<T>()`
-then provide instances that no other test sees.
+then provide instances that no other test sees. [Constructor injection](#constructor-injection-into-test-classes-preview)
+always does.
 
 You can also resolve a single service through a new scope, which hands out a fresh instance per call:
 
@@ -686,7 +735,9 @@ to dispose the scopes behind `GetScopedService<T>()` and `UsePerTestScope`; a fi
 that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixture>.DisposeAsync()`: still after each
 test, but before the fixture's own `OnTestFinishedAsync` runs. They last until the fixture is disposed only if that
 step does not run, because the test class does not derive from `TestBed<TFixture>`, replaces `DisposeAsync` without
-calling it, or throws in its constructor or `InitializeAsync`.
+calling it, or throws in its constructor or `InitializeAsync`. In a project that turns
+[constructor injection](#constructor-injection-into-test-classes-preview) on, they are disposed after the test in these
+cases too.
 
 ### Other v4 additions worth knowing
 
@@ -756,6 +807,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 
 * **[Live Examples](https://github.com/Umplify/xunit-dependency-injection/tree/main/examples/Xunit.Microsoft.DependencyInjection.ExampleTests)** - View the complete working examples that demonstrate all features
 * **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>(_testOutputHelper)`  
+* **Constructor injection (preview)**: See `ConstructorInjectionTests.cs` for a test class that takes services as constructor parameters
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
 * **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental creation of service objects with constructor injection
 * **Keyed services**: See `KeyedServicesTests.cs` for keyed service examples

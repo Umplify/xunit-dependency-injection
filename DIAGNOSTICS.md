@@ -8,6 +8,7 @@ add no dependency to your project.
 | [XUDI1001](#xudi1001) | Warning | `[Inject]` on a property without a setter |
 | [XUDI1002](#xudi1002) | Info | `[Inject]` in a class that does not derive from `TestBedWithDI<TFixture>` |
 | [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
+| [XUDI0002](#xudi0002) | Error | Use of `[assembly: EnableConstructorInjection]`, which is a preview |
 | [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
 
 A rule is a warning only if the injection cannot work and nothing else can supply the value. Info messages appear in the editor, but not in the
@@ -93,6 +94,21 @@ The library sets only instance properties that have a setter. The attribute does
 This is not a warning because the property can still get its value in another way, as the second one does.
 
 **Fix:** remove the attribute, or change the property to an instance property with a setter.
+
+<a id="xudi0002"></a>
+
+## XUDI0002: constructor injection into test classes is a preview
+
+**Severity:** Error, reported by the compiler
+
+[Constructor injection](README.md#constructor-injection-into-test-classes-preview) may change in any 11.x release, so
+its attribute is marked with .NET's `[Experimental]`. Suppress the diagnostic to accept that:
+
+```csharp
+#pragma warning disable XUDI0002
+[assembly: EnableConstructorInjection]
+#pragma warning restore XUDI0002
+```
 
 <a id="xudispr01"></a>
 

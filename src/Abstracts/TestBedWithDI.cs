@@ -153,7 +153,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 
 	/// <summary>
 	/// Resolves a service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope of
-	/// the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/>.
+	/// the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <returns>The resolved service instance</returns>

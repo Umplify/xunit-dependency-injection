@@ -21,7 +21,7 @@ namespace Xunit.Microsoft.DependencyInjection.Attributes;
 /// <para>Preview: this feature may change in any 11.x release.</para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
-[Experimental("XUDI0002")]
+[Experimental("XUDI0002", UrlFormat = "https://umplify.github.io/xunit-dependency-injection/DIAGNOSTICS.html#xudi0002")]
 public sealed class EnableConstructorInjectionAttribute : Attribute, IAssemblyFixtureAttribute
 {
 	// xUnit.net creates this type as an assembly fixture, which is what turns the feature on.
