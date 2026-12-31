@@ -288,8 +288,12 @@ public class ServiceDataTests
         [Theory, ServiceData(nameof(Two), Skip = "Not now.")]
         public void Skipped(int number) => Assert.Fail($"Ran with {number}.");
 
+#pragma warning disable xUnit1026 // The number is not needed.
+#pragma warning disable xUnit1069 // Ending the test after its timeout, while the run goes on, can add errors to the run.
         [Theory, ServiceData(nameof(One), Timeout = 50)]
-        public Task TimesOut(int number) => Task.Delay(TimeSpan.FromSeconds(30 * number), TestContext.Current.CancellationToken);
+        public Task TimesOut(int number) => new TaskCompletionSource().Task;
+#pragma warning restore xUnit1069
+#pragma warning restore xUnit1026
     }
 
     [Fact]
