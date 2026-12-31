@@ -10,8 +10,8 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 
 1. **🆕 Property Injection (Recommended)** - Clean, declarative syntax using `[Inject]` attributes on properties
 2. **🧩 Constructor Injection (Preview)** - Take services as constructor parameters of the test class, from 11.1 ([how to turn it on](#constructor-injection-into-test-classes-preview))
-3. **🔧 Traditional Fixture-Based** - Access services via `_fixture.GetService<T>(_testOutputHelper)` (fully backward compatible)
-4. **⚡ Factory Pattern** - Create service objects with constructor injection from the fixture's container (experimental)
+3. **🔧 Traditional Fixture-Based** - Access services via `_fixture.GetService<T>()` (fully backward compatible)
+4. **⚡ Object creation** - Create objects that are not registered, with constructor injection from the fixture's container ([how to](#creating-objects-with-constructor-injection))
 
 ## ✨ Key Features
 
@@ -145,7 +145,7 @@ public class MyTraditionalTests : TestBed<MyTestFixture>
     public async Task TestMyService()
     {
         // Get services from the fixture
-        var myService = _fixture.GetService<IMyService>(_testOutputHelper)!;
+        var myService = _fixture.GetService<IMyService>()!;
         var result = await myService.DoSomethingAsync();
         Assert.NotNull(result);
     }
@@ -251,8 +251,8 @@ See `ConfigurationPrecedenceTests.cs` in the examples project.
 There are two method that you can use to access the wired up service depending on your context:
 
 ```csharp
-public T GetScopedService<T>(ITestOutputHelper testOutputHelper);
-public T GetService<T>(ITestOutputHelper testOutputHelper);
+public T? GetScopedService<T>();   // without a parameter from 11.2
+public T? GetService<T>();
 ```
 
 `GetScopedService<T>` resolves from a new scope on every call. The scope is disposed when the test that made the
@@ -263,26 +263,20 @@ To release a service earlier, or to resolve several services from the same scope
 To access async scopes simply call the following method in the abstract fixture class:
 
 ```csharp
-public AsyncServiceScope GetAsyncScope(ITestOutputHelper testOutputHelper);
-```
-
-From 10.2 the output helper is optional. These overloads take it from the running test, and loggers
-created by the container always write to the output of the test that is running when they log:
-
-```csharp
-public ServiceProvider GetServiceProvider();
-public T? GetService<T>();
-public T? GetKeyedService<T>([DisallowNull] string key);
 public AsyncServiceScope GetAsyncScope();
-public T? GetScopedService<T>();   // from 11.2
 ```
+
+`GetServiceProvider()` returns the root container itself. Loggers created by the container write to the output of the
+test that is running when they log.
+
+These methods also have overloads that take an `ITestOutputHelper`. Those are [deprecated](#deprecated-apis) from 12.0.
 
 ### Accessing the keyed wired up services
 
 You can call the following method to access the keyed already-wired up services:
 
 ```csharp
-T? GetKeyedService<T>([DisallowNull] string key, ITestOutputHelper testOutputHelper);
+public T? GetKeyedService<T>([DisallowNull] string key);
 ```
 
 ## Constructor injection into test classes (preview)
@@ -323,7 +317,7 @@ parameter and the fixture.
   registered now gets that service instead of its default, and the test then uses its own scope. Projects without
   the attribute do not change.
 
-This is a preview: it may change in any 11.x release. It is tested with xunit.v3 4.0.0 and 4.0.4. It does not support
+This is a preview: it may change in a minor release until it is declared stable. It is tested with xunit.v3 4.0.0 and 4.0.4. It does not support
 Native AOT. If another xUnit.net extension replaces `TypeActivator.Current` without calling the activator that was there
 before, constructor injection is off, and tests fail because their constructor arguments are missing.
 
@@ -480,7 +474,7 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
 
 ### Convenience Methods
 
-The `TestBedWithDI` class provides convenience methods that don't require the `_testOutputHelper` parameter:
+The `TestBedWithDI` class provides convenience methods:
 
 ```csharp
 protected T? GetService<T>()
@@ -516,13 +510,22 @@ You can migrate existing tests gradually:
 2. **Hybrid approach** - Change to `TestBedWithDI<TFixture>` and use both `[Inject]` properties and fixture methods
 3. **Full migration** - Use property injection for all dependencies for cleanest code
 
-### Factory Pattern (Experimental)
+<a id="factory-pattern-experimental"></a>
 
-`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
-fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
-does not create test classes. For those, use [constructor injection](#constructor-injection-into-test-classes-preview).
+### Creating objects with constructor injection
 
-See [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#factory-created-service-objects-experimental) for the factory-based approach.
+To create an object whose class is not registered, use `ActivatorUtilities` of Microsoft.Extensions.DependencyInjection
+with a scope of the fixture. The constructor gets its parameters from the scope, and from the arguments you pass:
+
+```csharp
+await using var scope = _fixture.GetAsyncScope();
+var report = ActivatorUtilities.CreateInstance<CalculationReport>(scope.ServiceProvider, "test-data", _testOutputHelper);
+```
+
+See `CreateInstanceTests.cs` in the examples project and
+[CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#creating-service-objects-with-constructor-injection). For services in
+the constructor of a test class, use [constructor injection](#constructor-injection-into-test-classes-preview).
+`TestBedFactoryFixture`, which did this before, is [deprecated](#deprecated-apis) from 12.0.
 
 ### Adding custom logging provider
 
@@ -823,8 +826,9 @@ either.
 
 ## Migrating to 12.0
 
-Version 12.0 changes four defaults. Nothing was removed, so your code still compiles, but tests that relied on the old
-defaults can fail. Each default has its own opt-out, which brings back what 11.x did.
+Version 12.0 changes four defaults and [deprecates some APIs](#deprecated-apis). Nothing was removed, so your code still
+compiles, unless you treat warnings as errors. But tests that relied on the old defaults can fail. Each default has its own
+opt-out, which brings back what 11.x did.
 
 | New default | What you may see | Opt-out |
 | ----------- | ---------------- | ------- |
@@ -895,7 +899,7 @@ original as the inner exception. In code that uses the `ServiceProvider` itself,
 | Message of the container | Reason | Fix |
 | ------------------------ | ------ | --- |
 | `Cannot resolve scoped service 'X' from root provider`, or `Cannot resolve 'Y' from root provider because it requires scoped service 'X'` | Methods of the fixture, such as `_fixture.GetService<T>()`, use the root container | `_fixture.GetScopedService<T>()`, a scope from `_fixture.GetAsyncScope()` (for keyed services too), or `[Inject]` in a class derived from `TestBedWithDI` |
-| The same, from `CreateTestInstance<T>()` | It uses the root container too | Pass the service `P` of the constructor parameter that the message names: `_fixture.CreateTestInstance<T>(_testOutputHelper, _fixture.GetScopedService<P>()!)` |
+| The same, from `CreateTestInstance<T>()` | It uses the root container too | Create the object with a scope instead, as in [Replacing `TestBedFactoryFixture`](#replacing-testbedfactoryfixture) |
 | `Cannot consume scoped service 'X' from singleton 'Y'`, or one of the above if a singleton has a factory | A singleton keeps a scoped service | Register `Y` as scoped or `X` as a singleton, or let `Y` create a scope with `IServiceScopeFactory` |
 
 `GetScopedService<T>()` creates a new scope for each call. To get several services that share one, use `GetAsyncScope()`.
@@ -926,6 +930,93 @@ The same goes for anything else that an `AddUserSecrets(...)` override adds. Env
 ```csharp
 protected override bool UseStandardConfigurationPrecedence => false;
 ```
+
+### Deprecated APIs
+
+The methods of the fixture that take an `ITestOutputHelper`, and `TestBedFactoryFixture`, still work as they did, but they
+are planned to be removed in 13.0.
+
+**Symptom.** The compiler reports warning [`XUDI0001`](DIAGNOSTICS.md#xudi0001) where your code uses them. If the project
+sets `TreatWarningsAsErrors`, it is an error, and the build fails. For `TestBedFactoryFixture` the warning is where a
+fixture derives from it, not at the calls of `CreateTestInstance`. If your fixture comes from another project or package,
+search your code for those calls.
+
+**Fix.** Leave the output helper out. For `TestBedFactoryFixture`, see the next section. You can make these changes before
+you upgrade: the new overloads exist from 10.2, and `GetScopedService<T>()` from 11.2.
+
+| Before | After |
+| ------ | ----- |
+| `_fixture.GetServiceProvider(_testOutputHelper)` | `_fixture.GetServiceProvider()` |
+| `_fixture.GetService<T>(_testOutputHelper)` | `_fixture.GetService<T>()` |
+| `_fixture.GetKeyedService<T>("key", _testOutputHelper)` | `_fixture.GetKeyedService<T>("key")` |
+| `_fixture.GetScopedService<T>(_testOutputHelper)` | `_fixture.GetScopedService<T>()` |
+| `_fixture.GetAsyncScope(_testOutputHelper)` | `_fixture.GetAsyncScope()` |
+
+This does not change where logs go: to the output of the test that is running. The helper received only what was logged
+while no test was running. If you passed one of your own to capture that, add an `OutputLoggerProvider` for it in
+[`AddLoggingProvider(...)`](#adding-custom-logging-provider). It then receives what the tests log as well.
+
+The constructors of `TestBed<TFixture>` and `TestBedWithDI<TFixture>` that take an output helper are not deprecated.
+
+**Opt-out.** This silences only these warnings, in the project file or in `Directory.Build.props`:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);XUDI0001</NoWarn>
+</PropertyGroup>
+```
+
+To see them without failing a build that treats warnings as errors, use `WarningsNotAsErrors` instead of `NoWarn`.
+
+#### Replacing `TestBedFactoryFixture`
+
+Derive the fixture from `TestBedFixture`, and let `ActivatorUtilities` of Microsoft.Extensions.DependencyInjection create
+the objects:
+
+```csharp
+// Before
+public class MyTestFixture : TestBedFactoryFixture { /* ... */ }
+
+var report = _fixture.CreateTestInstance<Report>(_testOutputHelper, "title");
+```
+
+```csharp
+// After
+public class MyTestFixture : TestBedFixture { /* ... */ }
+
+await using var scope = _fixture.GetAsyncScope();
+var report = ActivatorUtilities.CreateInstance<Report>(scope.ServiceProvider, "title");
+```
+
+`CreateTestInstance(type, ...)` becomes `ActivatorUtilities.CreateInstance(scope.ServiceProvider, type, ...)`. The scope
+provides scoped services too. It disposes the services it has provided, so keep it as long as you use the object. It does
+not dispose the object itself, and neither did `CreateTestInstance`.
+
+Instead of `scope.ServiceProvider` you can pass:
+
+- `GetService<IServiceProvider>()!` in a class derived from `TestBedWithDI`. This is the scope of the test, unless
+  the fixture turns `UsePerTestScope` off. The object gets the same scoped services as the `[Inject]` properties, and there
+  is no scope to dispose.
+- `_fixture.GetServiceProvider()`, the root container, which `CreateTestInstance` uses.
+
+Both ways of creating an object use the longest constructor that they have all parameters for, and the default value of an
+optional parameter that is not registered. These are the differences. **Check classes with several constructors:** where the
+table says that `CreateInstance` fails, it uses another public constructor without an error if one fits.
+
+| Your code | `ActivatorUtilities.CreateInstance` | What to do |
+| --------- | ----------------------------------- | ---------- |
+| A parameter has `[FromKeyedService("key")]` | **Ignores the key.** It uses the service without a key if there is one, and fails otherwise | Use `[FromKeyedServices("key")]` of Microsoft.Extensions.DependencyInjection. `CreateTestInstance` knows it too, so change this first |
+| A parameter has `[FromKeyedServices(key)]` with a key that is not a string | Uses the key. `CreateTestInstance` ignored it | Nothing, but the object can get another service than before |
+| The constructor is not public | `A suitable constructor ... could not be located` | Make the constructor public. The class can stay internal |
+| The constructor takes `ITestOutputHelper` or the fixture | `Unable to resolve service`, or the default value of an optional parameter | Pass them as arguments: `CreateInstance<Report>(scope.ServiceProvider, _testOutputHelper, _fixture)` |
+| An argument is `null` or not used, or two parameters share one | Fails with one of these messages. Two arguments of the same type go to two parameters, where `CreateTestInstance` used the first one for both | Pass one argument for each parameter that needs one |
+| Two constructors with the same number of parameters can be used | `Multiple constructors ... were found` | Put `[ActivatorUtilitiesConstructor]` on one of them |
+| A constructor has `[ActivatorUtilitiesConstructor]` | Always uses that one. `CreateTestInstance` ignored the attribute | Remove the attribute if you want the longest one |
+| The constructor throws, or a registered service cannot be created | You get that exception. `CreateTestInstance` tried another constructor or a default value, or hid the reason | Fix the error, or expect that exception in the test |
+
+If you pass no arguments, you can also register the class in `AddServices` and get it like any other service, for example
+with `[Inject]` or `_fixture.GetScopedService<Report>()`. If you want services in the constructor of a test class, there is
+[constructor injection](#constructor-injection-into-test-classes-preview), which is still a preview.
 
 ## Running your tests on xUnit.net v4
 
@@ -1015,7 +1106,7 @@ off, tests share scoped services too.
 You can also resolve a single service through a new scope, which hands out a fresh instance per call:
 
 ```csharp
-var service = GetScopedService<IMyScopedService>();   // or _fixture.GetAsyncScope(_testOutputHelper)
+var service = GetScopedService<IMyScopedService>();   // or _fixture.GetAsyncScope()
 ```
 
 The instance stays usable until the calling test has finished and is then disposed. Tests running at the same
@@ -1140,11 +1231,12 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 📖 **[Complete Examples Documentation](Examples.md)** - Comprehensive guide with working code examples
 
 * **[Live Examples](https://github.com/Umplify/xunit-dependency-injection/tree/main/examples/Xunit.Microsoft.DependencyInjection.ExampleTests)** - View the complete working examples that demonstrate all features
-* **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>(_testOutputHelper)`  
+* **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>()`  
 * **Constructor injection (preview)**: See `ConstructorInjectionTests.cs` for a test class that takes services as constructor parameters
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
 * **Theory data from services**: See `ServiceDataTests.cs` for theories whose rows come from a method that takes services
-* **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental creation of service objects with constructor injection
+* **Object creation**: See `CreateInstanceTests.cs` for objects that `ActivatorUtilities` creates with services of the fixture
+* **Deprecated APIs**: See `DeprecatedApiTests.cs` for the APIs that are planned to be removed in 13.0
 * **Keyed services**: See `KeyedServicesTests.cs` for keyed service examples
 * **Configuration**: See `UserSecretTests.cs` for configuration and user secrets integration
 * **Async disposal**: See `AsyncDisposableTests.cs` and `Fixtures/AsyncDisposableFixture.cs` for async teardown of `IAsyncDisposable` services

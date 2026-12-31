@@ -12,15 +12,13 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
     private const string ChangeTheLifetime = "Register the singleton as scoped, or the scoped service as a singleton.";
     private const string OptOut = "override GetServiceProviderOptions() in Fixture and return new() { ValidateScopes = false }";
 
-    private static readonly Dictionary<string, Func<Fixture, ITestOutputHelper, object?>> _fixtureMethods = new()
+    private static readonly Dictionary<string, Func<Fixture, object?>> _fixtureMethods = new()
     {
-        ["GetService<T>()"] = (fixture, _) => fixture.GetService<DisposableService>(),
-        ["GetService<T>(output)"] = (fixture, output) => fixture.GetService<DisposableService>(output),
-        ["GetService<T>(), of a collection"] = (fixture, _) => fixture.GetService<IEnumerable<DisposableService>>(),
-        ["GetKeyedService<T>(key)"] = (fixture, _) => fixture.GetKeyedService<DisposableService>(Key),
-        ["GetKeyedService<T>(key, output)"] = (fixture, output) => fixture.GetKeyedService<DisposableService>(Key, output),
-        ["GetService<T>(), needs a scoped service"] = (fixture, _) => fixture.GetService<NeedsScoped>(),
-        ["GetService<T>(), has a factory"] = (fixture, _) => fixture.GetService<MadeByAFactory>(),
+        ["GetService<T>()"] = fixture => fixture.GetService<DisposableService>(),
+        ["GetService<T>(), of a collection"] = fixture => fixture.GetService<IEnumerable<DisposableService>>(),
+        ["GetKeyedService<T>(key)"] = fixture => fixture.GetKeyedService<DisposableService>(Key),
+        ["GetService<T>(), needs a scoped service"] = fixture => fixture.GetService<NeedsScoped>(),
+        ["GetService<T>(), has a factory"] = fixture => fixture.GetService<MadeByAFactory>(),
     };
 
     public static TheoryData<string> FixtureMethods => [.. _fixtureMethods.Keys];
@@ -31,7 +29,7 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
     {
         await using var fixture = new Fixture();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => _fixtureMethods[method](fixture, testOutputHelper));
+        var exception = Assert.Throws<InvalidOperationException>(() => _fixtureMethods[method](fixture));
 
         AssertExplains(exception, method.StartsWith("GetKeyedService") ? UseAScopeWithTheKey : UseAScope, OptOut);
     }
@@ -42,7 +40,7 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
     {
         await using var fixture = new Fixture { Options = new() { ValidateScopes = false } };
 
-        Assert.NotNull(_fixtureMethods[method](fixture, testOutputHelper));
+        Assert.NotNull(_fixtureMethods[method](fixture));
     }
 
     /// <summary>Tests share scoped services then, which the root container would not allow with validation.</summary>
@@ -52,7 +50,7 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
     {
         await using var fixture = new Fixture { PerTestScope = false };
 
-        Assert.NotNull(_fixtureMethods[method](fixture, testOutputHelper));
+        Assert.NotNull(_fixtureMethods[method](fixture));
     }
 
     private static readonly Dictionary<string, Func<Fixture, ITestOutputHelper, object?>> _waysToGetASingleton = new()
@@ -133,45 +131,6 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
         Assert.Null(new Bed(new RecordingOutput { TestHasFinished = true }, fixture).Resolve(typeof(KeepsScoped)));
     }
 
-    [Theory]
-    [InlineData(typeof(NeedsScoped))]
-    [InlineData(typeof(NeedsKeyedScoped))]
-    [InlineData(typeof(HasAnOptionalScopedParameter))]
-    [InlineData(typeof(HasAnotherConstructor))]
-    public async Task CreateTestInstance_SaysToPassTheService(Type type)
-    {
-        await using var fixture = new Fixture();
-
-        var exception = Assert.Throws<InvalidOperationException>(() => fixture.CreateTestInstance(type, testOutputHelper));
-
-        var isKeyed = type == typeof(NeedsKeyedScoped);
-        AssertExplains(
-            exception, $"Cannot create {type.Name}", "DisposableService service",
-            isKeyed ? "GetKeyedService<DisposableService>(key) of a scope from GetAsyncScope()" : "GetScopedService<DisposableService>()",
-            OptOut);
-        await using var scope = fixture.GetAsyncScope();
-        var service = isKeyed
-            ? scope.ServiceProvider.GetRequiredKeyedService<DisposableService>(Key)
-            : fixture.GetScopedService<DisposableService>()!;
-        Assert.Same(service, ((NeedsScoped)fixture.CreateTestInstance(type, testOutputHelper, service)).Service);
-    }
-
-    [Theory]
-    [InlineData(typeof(NeedsScoped))]
-    [InlineData(typeof(NeedsKeyedScoped))]
-    [InlineData(typeof(HasAnOptionalScopedParameter))]
-    [InlineData(typeof(HasAnotherConstructor))]
-    public async Task CreateTestInstance_OptOut_UsesTheRootContainer(Type type)
-    {
-        await using var fixture = new Fixture { Options = new() { ValidateScopes = false } };
-
-        var instance = Assert.IsType<NeedsScoped>(fixture.CreateTestInstance(type, testOutputHelper), exactMatch: false);
-
-        Assert.Same(
-            type == typeof(NeedsKeyedScoped) ? fixture.GetKeyedService<DisposableService>(Key) : fixture.GetService<DisposableService>(),
-            instance.Service);
-    }
-
     [Fact]
     public async Task OtherErrors_AreNotChanged()
     {
@@ -190,10 +149,6 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
             Assert.Null(exception.InnerException);
             Assert.DoesNotContain("ValidateScopes", exception.Message);
         });
-        Assert.StartsWith(
-            "Unable to create instance",
-            Assert.Throws<InvalidOperationException>(
-                () => fixture.CreateTestInstance<ServiceWithMissingDependency>(testOutputHelper)).Message);
     }
 
     /// <summary>The migration guide is found through this address.</summary>
@@ -216,7 +171,7 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
         Assert.All(advice, text => Assert.Contains(text, exception.Message));
     }
 
-    private sealed class Fixture : TestBedFactoryFixture
+    private sealed class Fixture : TestBedFixture
     {
         public bool? PerTestScope { get; init; }
 
@@ -242,15 +197,6 @@ public class ScopeErrorTests(ITestOutputHelper testOutputHelper)
     private class NeedsScoped(DisposableService service)
     {
         public DisposableService Service { get; } = service;
-    }
-
-    private sealed class NeedsKeyedScoped([FromKeyedServices(Key)] DisposableService service) : NeedsScoped(service);
-
-    private sealed class HasAnOptionalScopedParameter(DisposableService? service = null) : NeedsScoped(service!);
-
-    private sealed class HasAnotherConstructor(DisposableService service) : NeedsScoped(service)
-    {
-        public HasAnotherConstructor() : this(null!) { }
     }
 
     private sealed class MadeByAFactory(DisposableService service) : NeedsScoped(service);

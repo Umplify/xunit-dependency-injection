@@ -75,18 +75,15 @@ public class PerTestScopeTests(ITestOutputHelper testOutputHelper)
     {
         await using var fixture = new SwitchFixture(usePerTestScope);
         var injected = CreateBed(fixture).Injected;
-        var root = fixture.GetServiceProvider(testOutputHelper);
+        var root = fixture.GetServiceProvider();
         var fromRoot = root.GetRequiredService<DisposableService>();
         var keyedFromRoot = root.GetRequiredKeyedService<DisposableService>(Key);
 
         Assert.Same(root, fixture.GetServiceProvider());
         Assert.Same(fromRoot, fixture.GetService<DisposableService>());
-        Assert.Same(fromRoot, fixture.GetService<DisposableService>(testOutputHelper));
         Assert.Same(keyedFromRoot, fixture.GetKeyedService<DisposableService>(Key));
-        Assert.Same(keyedFromRoot, fixture.GetKeyedService<DisposableService>(Key, testOutputHelper));
-        Assert.Same(fromRoot, fixture.CreateTestInstance<NeedsScopedService>(testOutputHelper).Service);
 
-        var scoped = fixture.GetScopedService<DisposableService>(testOutputHelper);
+        var scoped = fixture.GetScopedService<DisposableService>();
         await using var scope = fixture.GetAsyncScope();
         var fromScope = scope.ServiceProvider.GetService<DisposableService>();
         Assert.Equal(4, new[] { fromRoot, scoped, fromScope, usePerTestScope ? injected : null }.Distinct().Count());
@@ -272,7 +269,7 @@ public class PerTestScopeTests(ITestOutputHelper testOutputHelper)
         }
     }
 
-    private sealed class SwitchFixture(bool usePerTestScope, bool validateScopes = false) : TestBedFactoryFixture
+    private sealed class SwitchFixture(bool usePerTestScope, bool validateScopes = false) : TestBedFixture
     {
         protected override bool UsePerTestScope => usePerTestScope;
 
@@ -284,11 +281,6 @@ public class PerTestScopeTests(ITestOutputHelper testOutputHelper)
                 .AddKeyedScoped<DisposableService>(Key);
 
         protected override ServiceProviderOptions? GetServiceProviderOptions() => new() { ValidateScopes = validateScopes };
-    }
-
-    private sealed class NeedsScopedService(DisposableService service)
-    {
-        public DisposableService Service { get; } = service;
     }
 
     private sealed class TransientService : IDisposable

@@ -14,7 +14,7 @@ public class TestContextAccessorTests(ITestOutputHelper testOutputHelper, TestCo
 
     private void AssertServiceWritesToCurrentTest(string orderId)
     {
-        _fixture.GetService<OutputWritingGateway>(_testOutputHelper)!.Charge(orderId);
+        _fixture.GetService<OutputWritingGateway>()!.Charge(orderId);
 
         Assert.Contains($"charging {orderId}", _testOutputHelper.Output);
     }

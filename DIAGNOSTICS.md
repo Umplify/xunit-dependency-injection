@@ -8,6 +8,7 @@ add no dependency to your project.
 | [XUDI1001](#xudi1001) | Warning | `[Inject]` on a property without a setter |
 | [XUDI1002](#xudi1002) | Info | `[Inject]` in a class that does not derive from `TestBedWithDI<TFixture>` |
 | [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
+| [XUDI0001](#xudi0001) | Warning | Use of an API that is deprecated and planned to be removed in 13.0. Reported by the compiler |
 | [XUDI0002](#xudi0002) | Error | Use of `[assembly: EnableConstructorInjection]`, which is a preview. Reported by the compiler |
 | [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
 
@@ -95,14 +96,45 @@ This is not a warning because the property can still get its value in another wa
 
 **Fix:** remove the attribute, or change the property to an instance property with a setter.
 
+<a id="xudi0001"></a>
+
+## XUDI0001: deprecated API
+
+**Severity:** Warning, reported by the compiler
+
+These APIs are deprecated from 12.0. They still work as they did, and are planned to be removed in 13.0:
+
+| Deprecated | Use instead |
+|------------|-------------|
+| `GetServiceProvider(ITestOutputHelper)` of the fixture | `GetServiceProvider()` |
+| `GetService<T>(ITestOutputHelper)` of the fixture | `GetService<T>()` |
+| `GetKeyedService<T>(string, ITestOutputHelper)` of the fixture | `GetKeyedService<T>(key)` |
+| `GetScopedService<T>(ITestOutputHelper)` of the fixture | `GetScopedService<T>()` |
+| `GetAsyncScope(ITestOutputHelper)` of the fixture | `GetAsyncScope()` |
+| `TestBedFactoryFixture` | `TestBedFixture`, and `ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider, ...)` with a scope from `GetAsyncScope()` |
+
+**Fix:** leave the output helper out. Logs go to the output of the running test without it. `ActivatorUtilities` differs
+from `CreateTestInstance` in some cases, for example it ignores `[FromKeyedService]`, so read
+[Replacing `TestBedFactoryFixture`](README.md#replacing-testbedfactoryfixture) first.
+
+To silence only this warning for a project, for example because it sets `TreatWarningsAsErrors`:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);XUDI0001</NoWarn>
+</PropertyGroup>
+```
+
+To keep it as a warning in such a project, use `WarningsNotAsErrors` instead of `NoWarn`.
+
 <a id="xudi0002"></a>
 
 ## XUDI0002: constructor injection into test classes is a preview
 
 **Severity:** Error, reported by the compiler
 
-[Constructor injection](README.md#constructor-injection-into-test-classes-preview) may change in any 11.x release, so
-its attribute is marked with .NET's `[Experimental]`. Suppress the diagnostic to accept that:
+[Constructor injection](README.md#constructor-injection-into-test-classes-preview) may change in a minor release until it is
+declared stable, so its attribute is marked with .NET's `[Experimental]`. Suppress the diagnostic to accept that:
 
 ```csharp
 #pragma warning disable XUDI0002

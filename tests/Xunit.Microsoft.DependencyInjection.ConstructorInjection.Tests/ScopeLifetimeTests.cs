@@ -200,17 +200,17 @@ public class ScopeLifetimeTests
         Assert.Equal(["service 1 created", "test uses service 1", "service 1 released", "fixture disposed"], run.Events);
     }
 
-    internal class UsesGetScopedService(ScopeOffHookFixture fixture, ITestOutputHelper output) : IClassFixture<ScopeOffHookFixture>
+    internal class UsesGetScopedService(ScopeOffHookFixture fixture) : IClassFixture<ScopeOffHookFixture>
     {
         [Fact]
-        public void Test() => fixture.GetScopedService<RecordedService>(output)!.Use("test");
+        public void Test() => fixture.GetScopedService<RecordedService>()!.Use("test");
     }
 
     [Collection(CollectionWithAGenericHookFixture<object>.Name)]
-    internal class UsesGetScopedServiceOfAGenericFixture(GenericHookFixture<string> fixture, ITestOutputHelper output)
+    internal class UsesGetScopedServiceOfAGenericFixture(GenericHookFixture<string> fixture)
     {
         [Fact]
-        public void Test() => fixture.GetScopedService<RecordedService>(output)!.Use("test");
+        public void Test() => fixture.GetScopedService<RecordedService>()!.Use("test");
     }
 
     /// <summary>The base class releases the scopes in its own method, which does not run here.</summary>

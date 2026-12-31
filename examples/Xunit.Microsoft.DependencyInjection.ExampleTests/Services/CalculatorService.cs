@@ -14,11 +14,11 @@ public class CalculatorService
     private readonly ICarMaker _porsche;
     private readonly ICarMaker _toyota;
 
-    internal CalculatorService(
+    public CalculatorService(
         ICalculator calculator,
         IOptions<Options> options,
-        [FromKeyedService("Porsche")] ICarMaker porsche,
-        [FromKeyedService("Toyota")] ICarMaker toyota)
+        [FromKeyedServices("Porsche")] ICarMaker porsche,
+        [FromKeyedServices("Toyota")] ICarMaker toyota)
     {
         _calculator = calculator ?? throw new ArgumentNullException(nameof(calculator));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));

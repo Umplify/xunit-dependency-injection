@@ -231,7 +231,7 @@ public class HostFixtureConfigurationTests
         {
             Assert.NotNull(fixture.GetService<DisposableService>());
         }
-        Assert.NotNull(fixture.GetScopedService<DisposableService>(TestContext.Current.TestOutputHelper!));
+        Assert.NotNull(fixture.GetScopedService<DisposableService>());
     }
 
     [Fact]

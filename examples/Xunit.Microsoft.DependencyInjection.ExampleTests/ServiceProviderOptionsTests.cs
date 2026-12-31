@@ -48,12 +48,12 @@ public class ServiceProviderOptionsTests(ITestOutputHelper testOutputHelper, Val
 {
     [Fact]
     public void ScopedServiceCannotBeResolvedFromTheRootProvider()
-        => Assert.Throws<InvalidOperationException>(() => _fixture.GetService<IScopedService>(_testOutputHelper));
+        => Assert.Throws<InvalidOperationException>(() => _fixture.GetService<IScopedService>());
 
     [Fact]
     public async Task ScopedServiceResolvesFromAScope()
     {
-        await using var scope = _fixture.GetAsyncScope(_testOutputHelper);
+        await using var scope = _fixture.GetAsyncScope();
 
         Assert.NotNull(scope.ServiceProvider.GetService<IScopedService>());
     }

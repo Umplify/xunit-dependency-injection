@@ -38,7 +38,7 @@ public class UsesAServiceInItsHookFixture : RecordingFixture, INotifyTestLifecyc
 
     public ValueTask OnTestStartingAsync(IXunitTest test)
     {
-        _service = GetScopedService<RecordedService>(TestContext.Current.TestOutputHelper!);
+        _service = GetScopedService<RecordedService>();
         return default;
     }
 

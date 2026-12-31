@@ -132,7 +132,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 
 	/// <summary>The scope of the test if the fixture gives it one, otherwise the fixture's root provider.</summary>
 	private IServiceProvider GetServices()
-		=> (_testScope ??= _fixture.GetTestScopeIfEnabled(_test, _testOutputHelper)) ?? _fixture.GetServiceProvider(_testOutputHelper);
+		=> (_testScope ??= _fixture.GetTestScopeIfEnabled(_test, _testOutputHelper)) ?? _fixture.GetServiceProviderCore(_testOutputHelper);
 
 	/// <summary>
 	/// What to do if the root container refuses a scoped service. <see langword="null"/> if the test has a scope.
@@ -211,7 +211,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <returns>The resolved service instance</returns>
-	protected T? GetScopedService<T>() => _fixture.GetScopedService<T>(_testOutputHelper);
+	protected T? GetScopedService<T>() => _fixture.GetScopedServiceCore<T>(_testOutputHelper);
 
 	/// <summary>
 	/// Resolves a keyed service of type <typeparamref name="T"/> from the scope of the test, or from the fixture's service

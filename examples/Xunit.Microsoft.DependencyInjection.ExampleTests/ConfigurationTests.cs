@@ -14,7 +14,7 @@ public class ConfigurationTests : TestBed<TestProjectFixture>
     [Fact]
     public void EnvironmentVariablesViaConstructorAreAvailable()
     {
-        _fixture.GetServiceProvider(_testOutputHelper);
+        _fixture.GetServiceProvider();
 
         var value = _fixture.Configuration!.GetValue<string>(Key);
 

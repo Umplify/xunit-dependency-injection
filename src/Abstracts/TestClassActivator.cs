@@ -66,7 +66,7 @@ internal sealed class TestClassActivator(ITypeActivator inner) : ITypeActivator
 	private static object?[] Inject(TestBedFixture fixture, object test, Type testClass, ParameterInfo[] parameters, object?[] arguments)
 	{
 		var testOutputHelper = TestContext.Current.TestOutputHelper ?? NullTestOutputHelper.Instance;
-		var registrations = fixture.GetServiceProvider(testOutputHelper).GetRequiredService<IServiceProviderIsKeyedService>();
+		var registrations = fixture.GetServiceProviderCore(testOutputHelper).GetRequiredService<IServiceProviderIsKeyedService>();
 		// Only if there is something to inject. Otherwise the [Inject] properties of the class would use the scope as
 		// well, instead of the root container.
 		IServiceProvider? scope = null;

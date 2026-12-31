@@ -63,12 +63,14 @@ public class MinimalConstructorTests(TestProjectFixture fixture) : TestBedWithDI
 
 `[Inject]` works only on properties that have a setter (not on fields), and only in classes deriving from `TestBedWithDI<TFixture>`.
 
-### 3. Factory Pattern (Experimental, `FactoryConstructorInjectionTests.cs`)
-`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the fixture's container. It does not create test classes.
+### 3. Creating Objects with Constructor Injection (`CreateInstanceTests.cs`)
+`ActivatorUtilities` creates objects whose class is not registered, with services from a scope of the fixture. It does not create test classes.
 ```csharp
-var simpleService = _fixture.CreateTestInstance<SimpleService>(_testOutputHelper);
-var result = await simpleService.CalculateAsync(10, 5);
+await using var scope = _fixture.GetAsyncScope();
+var simpleService = ActivatorUtilities.CreateInstance<SimpleService>(scope.ServiceProvider);
 ```
+
+The fixture methods that take an `ITestOutputHelper`, and `TestBedFactoryFixture`, are deprecated (`XUDI0001`) and planned to be removed in 13.0. Do not use them in new code, tests or documentation. Only the two `DeprecatedApiTests.cs` files do.
 
 ### 4. Constructor Injection (Preview, `ConstructorInjectionTests.cs`)
 `[assembly: EnableConstructorInjection]` turns it on for a test project. The attribute is experimental, so it needs `#pragma warning disable XUDI0002`. Services come from the class, collection or assembly fixture.
@@ -91,7 +93,7 @@ After making any changes to the library code:
 ## Project Structure
 
 - `src/` - Main library source code
-  - `Abstracts/` - Base classes for fixtures (`TestBedFixture`, `TestBedFactoryFixture`) and test classes (`TestBed`, `TestBedWithDI`)
+  - `Abstracts/` - Base classes for fixtures (`TestBedFixture`, `TestBedHostFixture`) and test classes (`TestBed`, `TestBedWithDI`)
   - `Attributes/`, `Logging/`, `TestsOrder/`
   - `Xunit.Microsoft.DependencyInjection.AspNetCore/` - The second package, with the fixture for ASP.NET Core applications. It uses internals of the main package
   - `Directory.Build.props` - The version and the metadata of both packages

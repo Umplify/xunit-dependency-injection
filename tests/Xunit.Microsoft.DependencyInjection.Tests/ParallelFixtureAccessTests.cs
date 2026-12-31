@@ -12,10 +12,9 @@ public class ParallelFixtureAccessTests
     public void GetServiceProvider_ConcurrentFirstAccess_BuildsSingleProvider()
     {
         using var fixture = new ServicesFixture();
-        var outputHelper = TestContext.Current.TestOutputHelper!;
 
         var providers = new ServiceProvider[64];
-        Parallel.For(0, providers.Length, i => providers[i] = fixture.GetServiceProvider(outputHelper));
+        Parallel.For(0, providers.Length, i => providers[i] = fixture.GetServiceProvider());
 
         Assert.Single(providers.Distinct());
     }
@@ -24,10 +23,9 @@ public class ParallelFixtureAccessTests
     public void GetService_ConcurrentFirstAccess_ResolvesTheSameSingleton()
     {
         using var fixture = new ServicesFixture();
-        var outputHelper = TestContext.Current.TestOutputHelper!;
 
         var singletons = new IGreeter?[64];
-        Parallel.For(0, singletons.Length, i => singletons[i] = fixture.GetService<IGreeter>(outputHelper));
+        Parallel.For(0, singletons.Length, i => singletons[i] = fixture.GetService<IGreeter>());
 
         Assert.All(singletons, singleton => Assert.NotNull(singleton));
         Assert.Single(singletons.Distinct());

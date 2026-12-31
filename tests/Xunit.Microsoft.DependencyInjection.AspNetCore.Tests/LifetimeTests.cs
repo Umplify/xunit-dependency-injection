@@ -18,7 +18,7 @@ public class LifetimeTests
         };
         await fixture.StartAsync();
         // xUnit.net does not know this fixture, so the scope lasts until the fixture is disposed.
-        Assert.NotNull(fixture.GetScopedService<ScopedService>(TestContext.Current.TestOutputHelper!));
+        Assert.NotNull(fixture.GetScopedService<ScopedService>());
         Assert.NotNull(fixture.GetService<Singleton>());
 
         await fixture.DisposeAsync();

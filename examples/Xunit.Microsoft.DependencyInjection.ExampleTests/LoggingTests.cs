@@ -51,7 +51,7 @@ public class LoggingTests(ITestOutputHelper testOutputHelper, TestProjectFixture
 
     private void AssertLogReachesCurrentTest()
     {
-        var logger = _fixture.GetService<ILogger<LoggingTests>>(_testOutputHelper)!;
+        var logger = _fixture.GetService<ILogger<LoggingTests>>()!;
         var message = $"log-{Guid.NewGuid():N}";
 
         logger.LogInformation("{Message}", message);

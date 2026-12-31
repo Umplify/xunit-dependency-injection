@@ -7,7 +7,7 @@ public class KeyedServicesTests(ITestOutputHelper testOutputHelper, TestProjectF
     [InlineData(nameof(Toyota))]
     public void GetKeyedService(string key)
     {
-        var carMaker = _fixture.GetKeyedService<ICarMaker>(key, _testOutputHelper)!;
+        var carMaker = _fixture.GetKeyedService<ICarMaker>(key)!;
         Assert.Equal(key, carMaker.Manufacturer);
     }
 }

@@ -12,7 +12,7 @@ public class AsyncDisposableTests : TestBed<AsyncDisposableFixture>
     [Fact]
     public void AsyncDisposableServiceGetsDisposedAsynchronously()
     {
-        var service = _fixture.GetService<AsyncDisposableService>(_testOutputHelper);
+        var service = _fixture.GetService<AsyncDisposableService>();
         Assert.NotNull(service);
     }
 }

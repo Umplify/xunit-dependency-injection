@@ -9,7 +9,6 @@ public class KeyedServiceResolutionTests(ITestOutputHelper testOutputHelper, Ser
     public void RegisteredKey_ResolvesItsImplementation(string key, Type expected)
     {
         Assert.IsType(expected, _fixture.GetKeyedService<IGreeter>(key));
-        Assert.IsType(expected, _fixture.GetKeyedService<IGreeter>(key, _testOutputHelper));
         Assert.IsType(expected, GetKeyedService<IGreeter>(key));
     }
 
@@ -17,7 +16,6 @@ public class KeyedServiceResolutionTests(ITestOutputHelper testOutputHelper, Ser
     public void UnknownKey_ReturnsNull()
     {
         Assert.Null(_fixture.GetKeyedService<IGreeter>("missing"));
-        Assert.Null(_fixture.GetKeyedService<IGreeter>("missing", _testOutputHelper));
         Assert.Null(GetKeyedService<IGreeter>("missing"));
     }
 

@@ -4,12 +4,12 @@ using Xunit.v3;
 namespace Xunit.Microsoft.DependencyInjection.Tests;
 
 /// <summary>
-/// The scope behind <see cref="TestBedFixture.GetScopedService{T}(ITestOutputHelper)"/> belongs to the test
+/// The scope behind <see cref="TestBedFixture.GetScopedService{T}()"/> belongs to the test
 /// that called it. Most of these tests create a fixture by hand and send it the notification xUnit.net
 /// sends when a test finishes; <see cref="ScopedServiceLifetimeInATestRunTests{TFixture}"/> covers the
 /// notifications of a real run.
 /// </summary>
-public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
+public class ScopedServiceLifetimeTests
 {
     private static IXunitTest CurrentTest => (IXunitTest)TestContext.Current.Test!;
 
@@ -17,7 +17,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task DisposeAsync_WhenAScopedServiceFailsToDispose_StillRunsTheDerivedFixturesDispose()
     {
         var fixture = new FailingScopeFixture();
-        Assert.NotNull(fixture.GetScopedService<FailsToDispose>(TestContext.Current.TestOutputHelper!));
+        Assert.NotNull(fixture.GetScopedService<FailsToDispose>());
 
         await Assert.ThrowsAsync<NotSupportedException>(async () => await fixture.DisposeAsync());
 
@@ -47,20 +47,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task Service_IsAliveUntilItsTestFinishes()
     {
         await using var fixture = new ScopedFixture();
-        var service = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
-        Assert.Equal(0, service.DisposeCount);
-
-        await FinishTestAsync(fixture, CurrentTest);
-
-        Assert.Equal(1, service.DisposeCount);
-    }
-
-    [Fact]
-    public async Task Service_ResolvedWithoutAnOutputHelper_IsAliveUntilItsTestFinishes()
-    {
-        await using var fixture = new ScopedFixture();
         var service = fixture.GetScopedService<DisposableService>()!;
-        Assert.NotSame(service, fixture.GetScopedService<DisposableService>());
         Assert.Equal(0, service.DisposeCount);
 
         await FinishTestAsync(fixture, CurrentTest);
@@ -72,7 +59,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task Service_IsNotDisposedAgainWithTheFixture()
     {
         var fixture = new ScopedFixture();
-        var service = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
+        var service = fixture.GetScopedService<DisposableService>()!;
 
         await FinishTestAsync(fixture, CurrentTest);
         await fixture.DisposeAsync();
@@ -86,15 +73,15 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
         await using var fixture = new ScopedFixture();
 
         Assert.NotSame(
-            fixture.GetScopedService<DisposableService>(testOutputHelper),
-            fixture.GetScopedService<DisposableService>(testOutputHelper));
+            fixture.GetScopedService<DisposableService>(),
+            fixture.GetScopedService<DisposableService>());
     }
 
     [Fact]
     public async Task WithoutACurrentTest_ServiceLivesUntilTheFixtureIsDisposed()
     {
         var fixture = new ScopedFixture();
-        var service = await OutsideAnyTest(() => fixture.GetScopedService<DisposableService>(testOutputHelper)!);
+        var service = await OutsideAnyTest(() => fixture.GetScopedService<DisposableService>()!);
 
         await FinishTestAsync(fixture, CurrentTest);
         Assert.Equal(0, service.DisposeCount);
@@ -118,7 +105,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
         {
             TestContext.SetForTest(test, TestEngineStatus.Running, TestContext.Current.CancellationToken);
             var services = Enumerable.Range(0, 20)
-                .Select(_ => fixture.GetScopedService<DisposableService>(testOutputHelper)!)
+                .Select(_ => fixture.GetScopedService<DisposableService>()!)
                 .ToArray();
             if (Interlocked.Decrement(ref remaining) == 0)
             {
@@ -144,7 +131,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task FixtureDisposal_DisposesScopesBeforeTheRootContainer(bool async)
     {
         var fixture = new ScopedFixture();
-        var service = fixture.GetScopedService<ServiceUsingASingletonOnDispose>(testOutputHelper)!;
+        var service = fixture.GetScopedService<ServiceUsingASingletonOnDispose>()!;
 
         if (async)
         {
@@ -164,7 +151,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task AsyncOnlyDisposable_IsDisposedAsynchronously(bool finishTest)
     {
         var fixture = new ScopedFixture();
-        var service = fixture.GetScopedService<AsyncOnlyDisposableService>(testOutputHelper)!;
+        var service = fixture.GetScopedService<AsyncOnlyDisposableService>()!;
 
         if (finishTest)
         {
@@ -180,9 +167,9 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task FailingDisposal_AtTheEndOfATest_IsReportedAndDoesNotStopTheOthers()
     {
         await using var fixture = new ScopedFixture();
-        var before = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
-        fixture.GetScopedService<ThrowingOnDisposeService>(testOutputHelper);
-        var after = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
+        var before = fixture.GetScopedService<DisposableService>()!;
+        fixture.GetScopedService<ThrowingOnDisposeService>();
+        var after = fixture.GetScopedService<DisposableService>()!;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => FinishTestAsync(fixture, CurrentTest).AsTask());
 
@@ -198,10 +185,10 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     {
         var fixture = new ScopedFixture();
         var singleton = fixture.GetService<DisposableSingleton>()!;
-        var before = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
-        fixture.GetScopedService<ThrowingOnDisposeService>(testOutputHelper);
-        fixture.GetScopedService<ThrowingOnDisposeService>(testOutputHelper);
-        var after = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
+        var before = fixture.GetScopedService<DisposableService>()!;
+        fixture.GetScopedService<ThrowingOnDisposeService>();
+        fixture.GetScopedService<ThrowingOnDisposeService>();
+        var after = fixture.GetScopedService<DisposableService>()!;
 
         var exception = async
             ? await Assert.ThrowsAsync<AggregateException>(() => fixture.DisposeAsync().AsTask())
@@ -218,7 +205,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     {
         var fixture = new FailingCleanupFixture();
         var singleton = fixture.GetService<DisposableSingleton>()!;
-        var service = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
+        var service = fixture.GetScopedService<DisposableService>()!;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DisposeAsync().AsTask());
 
@@ -247,7 +234,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     public async Task FixtureReplacingTheTestHook_WithoutATestBed_ReleasesScopesWithTheFixture()
     {
         var fixture = new AsyncTestHookFixture();
-        var service = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
+        var service = fixture.GetScopedService<DisposableService>()!;
 
         await FinishTestAsync(fixture, CurrentTest);
         Assert.Equal([CurrentTest.UniqueID], fixture.FinishedTests);
@@ -291,7 +278,7 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
 
         protected override async ValueTask DisposeAsyncCore()
         {
-            Service = GetScopedService<DisposableService>(TestContext.Current.TestOutputHelper!);
+            Service = GetScopedService<DisposableService>();
             await Task.Yield();
             DisposeCountDuringCleanup = Service!.DisposeCount;
         }
