@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
 
     <!-- The version of both packages, which are only released together - can be overridden by build system -->
-    <Version Condition="'$(Version)' == ''">11.1.0</Version>
+    <Version Condition="'$(Version)' == ''">11.2.0</Version>
 
     <!-- NuGet Package Properties -->
     <Authors>Arash Sabet</Authors>
