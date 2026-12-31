@@ -42,8 +42,8 @@ needs the .NET 10 runtime. `dotnet test` runs both frameworks; add `-f net10.0` 
   listed there once per framework: 10.0.x for `net10.0`, 11.0.x for `net11.0`.
 - **A feature is not done without an example test.** Add a test class under `examples/`
   following the existing one-class-per-feature pattern, and update the docs that quote it.
-- **An analyzer rule is a warning only if the code cannot work at run time**, otherwise Info: rules
-  reach users in minor releases. A new rule needs a row in `AnalyzerReleases.Unshipped.md`, a section
+- **An analyzer rule is a warning only if the injection cannot work** and nothing else can supply the
+  value, otherwise Info: rules reach users in minor releases. A new rule needs a row in `AnalyzerReleases.Unshipped.md`, a section
   in `DIAGNOSTICS.md` and tests in `tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests`. IDs
   start at `XUDI1001`; `XUDI0xxx` belongs to the library.
 - **The version number is hard-coded in three places** - the csproj and both Azure

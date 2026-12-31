@@ -6,8 +6,8 @@ namespace Xunit.Microsoft.DependencyInjection.Analyzers;
 /// The diagnostics this assembly reports. Each one is described in DIAGNOSTICS.md, which the help links point to.
 /// </summary>
 /// <remarks>
-/// A rule is a warning only if the code it reports cannot work at run time, because the analyzer reaches existing
-/// users in minor releases and some of them treat warnings as errors.
+/// A rule is a warning only if the injection it reports is certain to fail and nothing else can supply the value,
+/// because the analyzers reach existing users in minor releases and some of them treat warnings as errors.
 /// XUDI0001 and XUDI0002 belong to the library itself; analyzer rules start at XUDI1001.
 /// </remarks>
 internal static class Descriptors

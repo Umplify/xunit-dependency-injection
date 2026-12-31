@@ -10,7 +10,7 @@ add no dependency to your project.
 | [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
 | [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
 
-A rule is a warning only if the code cannot work at run time. Info messages appear in the editor, but not in the
+A rule is a warning only if the injection cannot work and nothing else can supply the value. Info messages appear in the editor, but not in the
 output of `dotnet build`, and never fail a build unless you raise their severity.
 
 ## Changing the severity
@@ -31,8 +31,7 @@ For one property:
 #pragma warning restore XUDI1001
 ```
 
-Analyzers reach the project that references the package. A test project that only gets the package through another
-project needs its own `PackageReference` to run them.
+The analyzers also run in projects that get the package indirectly, for example through a shared fixtures project.
 
 <a id="xudi1001"></a>
 
@@ -53,7 +52,8 @@ The library sets `[Inject]` properties through their setter. It skips a property
 [Inject] public ICalculator? Calculator { get; private set; }
 ```
 
-The rule reports only auto-properties that nothing else gives a value. For other properties without a setter, see
+The rule reports only auto-properties that nothing else can give a value: they are not assigned in a constructor,
+not initialized and not overridable. For other properties without a setter, see
 [XUDI1003](#xudi1003).
 
 <a id="xudi1002"></a>
@@ -105,5 +105,6 @@ injection on; everywhere else the suppressor does nothing.
 
 The warning stays on parameters whose type derives from `TestBedFixture`. The container does not supply fixtures, so
 an undeclared one is a real mistake: declare it with `IClassFixture<T>`, a collection fixture or `AssemblyFixture`.
+An undeclared fixture of any other type looks like a service, so its warning is hidden too, and the test fails instead.
 
 To see all `xUnit1041` warnings again, add `XUDISPR01` to `NoWarn` in the project file.

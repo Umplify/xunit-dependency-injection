@@ -44,8 +44,7 @@ public sealed class InjectPropertyAnalyzer : DiagnosticAnalyzer
     {
         var type = (INamedTypeSymbol)context.Symbol;
         var properties = type.GetMembers().OfType<IPropertySymbol>()
-            .Where(property => property.GetAttributes().Any(
-                attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, inject)))
+            .Where(property => IsMarked(property, inject))
             .ToImmutableArray();
         if (properties.IsEmpty)
         {
@@ -59,7 +58,7 @@ public sealed class InjectPropertyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var ignored = properties.Where(property => property.IsStatic || !HasSetter(property)).ToImmutableArray();
+        var ignored = properties.Where(property => property.IsStatic || !HasSetter(property, inject)).ToImmutableArray();
         if (ignored.IsEmpty)
         {
             return;
@@ -92,15 +91,18 @@ public sealed class InjectPropertyAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static bool IsMarked(IPropertySymbol property, INamedTypeSymbol inject)
+        => property.GetAttributes().Any(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, inject));
+
     /// <summary>
     /// Tells whether the library can set the property. An override may declare only the getter of a property whose
     /// base declaration has a setter, and the library then uses that one if it is marked too.
     /// </summary>
-    private static bool HasSetter(IPropertySymbol property)
+    private static bool HasSetter(IPropertySymbol property, INamedTypeSymbol inject)
     {
         for (var current = property; current is not null; current = current.OverriddenProperty)
         {
-            if (current.SetMethod is not null)
+            if (current.SetMethod is not null && IsMarked(current, inject))
             {
                 return true;
             }
@@ -120,10 +122,10 @@ public sealed class InjectPropertyAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// Tells whether the property is an auto-property that is not initialized to anything but its default value.
-    /// Any other property (with a body, abstract, partial) can return something the analyzer does not know about.
+    /// Any other property (with a body, overridable, partial) can return something the analyzer does not know about.
     /// </summary>
     private static bool StartsWithDefaultValue(IPropertySymbol property, SymbolAnalysisContext context)
-        => !property.IsAbstract
+        => !CanBeOverridden(property)
             && !property.IsExtern
             && property.DeclaringSyntaxReferences.Length == 1
             && property.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken) is PropertyDeclarationSyntax
@@ -134,6 +136,9 @@ public sealed class InjectPropertyAnalyzer : DiagnosticAnalyzer
             && !declaration.Modifiers.Any(SyntaxKind.PartialKeyword)
             && accessors.Accessors.All(accessor => accessor is { Body: null, ExpressionBody: null })
             && (declaration.Initializer is null || IsDefaultValue(declaration.Initializer.Value));
+
+    private static bool CanBeOverridden(IPropertySymbol property)
+        => (property.IsVirtual || property.IsAbstract || property.IsOverride) && !property.IsSealed && !property.ContainingType.IsSealed;
 
     private static bool IsDefaultValue(ExpressionSyntax value) => value switch
     {

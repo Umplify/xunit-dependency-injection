@@ -54,6 +54,60 @@ public class InjectPropertyAnalyzerTests
         }
         """);
 
+    /// <summary>A derived class can override the getter with one that returns a value.</summary>
+    [Fact]
+    public Task VirtualPropertyWithoutSetter_IsOnlyInformation() => VerifyAsync("""
+        public class Base(AppFixture fixture) : TestBedWithDI<AppFixture>(fixture)
+        {
+            [Inject] protected virtual IService? {|XUDI1003:Service|} { get; }
+        }
+
+        public class Middle(AppFixture fixture) : Base(fixture)
+        {
+            [Inject] protected override IService? {|XUDI1003:Service|} { get; }
+        }
+
+        public class Derived(AppFixture fixture) : Middle(fixture)
+        {
+            protected override IService? Service => GetService<IService>();
+        }
+        """);
+
+    [Fact]
+    public Task SealedOverrideWithoutSetter_IsAWarning() => VerifyAsync("""
+        public abstract class Base(AppFixture fixture) : TestBedWithDI<AppFixture>(fixture)
+        {
+            protected abstract IService? First { get; }
+            protected abstract IService? Second { get; }
+        }
+
+        public class SealedProperty(AppFixture fixture) : Base(fixture)
+        {
+            [Inject] protected sealed override IService? {|XUDI1001:First|} { get; }
+            protected override IService? Second => null;
+        }
+
+        public sealed class SealedClass(AppFixture fixture) : Base(fixture)
+        {
+            protected override IService? First => null;
+            [Inject] protected override IService? {|XUDI1001:Second|} { get; }
+        }
+        """);
+
+    /// <summary>The library skips the override, which has no setter, and the base declaration, which is not marked.</summary>
+    [Fact]
+    public Task GetterOverride_OfAnUnmarkedPropertyWithASetter_IsInformation() => VerifyAsync("""
+        public class Base(AppFixture fixture) : TestBedWithDI<AppFixture>(fixture)
+        {
+            public virtual IService? Service { get; set; }
+        }
+
+        public class Derived(AppFixture fixture) : Base(fixture)
+        {
+            [Inject] public override IService? {|XUDI1003:Service|} { get => base.Service; }
+        }
+        """);
+
     [Fact]
     public Task GetterOverride_OfAPropertyWithASetter_IsNotReported() => VerifyAsync("""
         public class Base(AppFixture fixture) : TestBedWithDI<AppFixture>(fixture)
@@ -142,7 +196,7 @@ public class InjectPropertyAnalyzerTests
         """);
 
     /// <summary>
-    /// New warnings reach users in minor releases. Only code that cannot work may get one.
+    /// New warnings reach users in minor releases. Only an injection that cannot work may get one.
     /// </summary>
     [Fact]
     public void OnlyThePropertyThatIsNeverSet_IsAWarning()
