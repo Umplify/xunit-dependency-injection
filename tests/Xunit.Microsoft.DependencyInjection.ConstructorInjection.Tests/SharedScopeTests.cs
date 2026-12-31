@@ -47,6 +47,59 @@ public class SharedScopeTests
         }
     }
 
+    /// <summary>The container refuses to resolve scoped services from its root here.</summary>
+    [Fact]
+    public async Task ScopesAreValidated_ScopedServicesCanStillBeInjected()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(ValidatesScopes));
+
+        run.AssertPassed();
+    }
+
+    internal class ValidatesScopes(ValidatesScopesFixture fixture, RecordedService service)
+        : TestBedWithDI<ValidatesScopesFixture>(fixture)
+    {
+        [Inject(Required = true)] private RecordedService Property { get; set; } = null!;
+
+        [Fact]
+        public void Test()
+        {
+            Assert.Same(service, Property);
+            Assert.Throws<InvalidOperationException>(_fixture.GetService<RecordedService>);
+        }
+    }
+
+    public class ValidatesScopesFixture : ScopeOffFixture
+    {
+        protected override ServiceProviderOptions? GetServiceProviderOptions() => new() { ValidateScopes = true };
+    }
+
+    /// <summary>
+    /// The one way in which turning constructor injection on changes an existing test class: the parameter used to keep
+    /// its default.
+    /// </summary>
+    [Fact]
+    public async Task OptionalParameterWithAService_IsInjectedAndSharesItsScope()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(OptionalParameterWithAService));
+
+        run.AssertPassed();
+        Assert.Equal(["service 1 created", "service 1 released", "fixture disposed"], run.Events);
+    }
+
+    internal class OptionalParameterWithAService(ScopeOffFixture fixture, RecordedService? service = null)
+        : TestBedWithDI<ScopeOffFixture>(fixture)
+    {
+        [Inject] private RecordedService? Property { get; set; }
+
+        [Fact]
+        public void Test()
+        {
+            Assert.NotNull(service);
+            Assert.Same(service, Property);
+        }
+    }
+
     /// <summary>
     /// A test bed that the test creates itself. It belongs to the same test, so it shares the scope as well.
     /// </summary>

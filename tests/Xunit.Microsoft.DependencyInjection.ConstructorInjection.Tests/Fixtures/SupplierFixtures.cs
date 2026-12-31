@@ -20,6 +20,9 @@ public class ServiceWithMissingDependency(IUnregistered dependency)
     public IUnregistered Dependency { get; } = dependency;
 }
 
+/// <summary>Registered with a factory that returns <see langword="null"/>.</summary>
+public interface IAlwaysNull;
+
 /// <summary>Registered by <see cref="AssemblyLevelFixture"/> only.</summary>
 public class OnlyInTheAssemblyFixture;
 
@@ -32,7 +35,8 @@ public abstract class SupplierFixture : TestBedFixture
             .AddKeyedSingleton<IGreeter, FirstGreeter>("first")
             .AddKeyedSingleton<IGreeter, SecondGreeter>(2)
             .AddScoped<RecordedService>()
-            .AddTransient<ServiceWithMissingDependency>();
+            .AddTransient<ServiceWithMissingDependency>()
+            .AddTransient<IAlwaysNull>(_ => null!);
 }
 
 public class AssemblyLevelFixture : SupplierFixture
@@ -45,6 +49,8 @@ public class AssemblyLevelFixture : SupplierFixture
 }
 
 public class ClassLevelFixture : SupplierFixture;
+
+public class DerivedClassLevelFixture : ClassLevelFixture;
 
 public class OtherClassLevelFixture : SupplierFixture;
 

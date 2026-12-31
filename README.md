@@ -312,7 +312,9 @@ parameter and the fixture.
 - **Lifetime.** Each test has its own scope, which is disposed after the test class, as described in
   [A scope for each test](#a-scope-for-each-test-preview). `[Inject]` properties and `GetService<T>()` of the same test
   class use that scope too.
-- **Other test classes** are not affected, and neither are projects without the attribute.
+- **Existing test classes** keep working, with one difference: an optional constructor parameter whose service is
+  registered now gets that service instead of its default, and the test then uses its own scope. Projects without
+  the attribute do not change.
 
 This is a preview: it may change in any 11.x release. It is tested with xunit.v3 4.0.0 and 4.0.4. It does not support
 Native AOT. If another xUnit.net extension replaces `TypeActivator.Current` without calling the activator that was there
@@ -754,8 +756,8 @@ that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixtu
 test, but before the fixture's own `OnTestFinishedAsync` runs. They last until the fixture is disposed only if that
 step does not run, because the test class does not derive from `TestBed<TFixture>`, replaces `DisposeAsync` without
 calling it, or throws in its constructor or `InitializeAsync`. In a project that turns
-[constructor injection](#constructor-injection-into-test-classes-preview) on, they are disposed after the test in these
-cases too.
+[constructor injection](#constructor-injection-into-test-classes-preview) on, they are disposed after the test case in
+these cases too, and the scope behind injected constructor parameters always before `OnTestFinishedAsync`.
 
 ### Other v4 additions worth knowing
 

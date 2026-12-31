@@ -48,7 +48,8 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 		var derivedType = GetType();
 
 		// If constructor parameters were injected, the test has a scope by now, and a test uses only one.
-		_testScope = _fixture.FindTestScope(_test);
+		// The fixture is null if a test creates the class itself without one.
+		_testScope = _fixture?.FindTestScope(_test);
 
 		// Inject dependencies into properties marked with [Inject] attribute
 		InjectProperties(derivedType);
@@ -133,7 +134,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 
 	/// <summary>
 	/// Resolves a service from the fixture's service provider, or from the scope of the test if the fixture sets
-	/// <see cref="TestBedFixture.UsePerTestScope"/>.
+	/// <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
 	/// </summary>
 	/// <param name="serviceType">The type of service to resolve</param>
 	/// <param name="key">Optional key for keyed services</param>
@@ -169,7 +170,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 
 	/// <summary>
 	/// Resolves a keyed service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope
-	/// of the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/>.
+	/// of the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/> or constructor parameters were injected.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <param name="key">The service key</param>

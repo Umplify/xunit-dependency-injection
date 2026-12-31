@@ -71,6 +71,36 @@ public class ParameterErrorTests
     }
 
     [Fact]
+    public async Task RegistrationThatReturnsNull_ErrorSaysSo()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(NeedsAServiceThatIsNull));
+
+        run.AssertFailedWith(
+            "Cannot inject the constructor parameter IAlwaysNull service of NeedsAServiceThatIsNull: " +
+            "its registration in AssemblyLevelFixture returned null.");
+    }
+
+    internal class NeedsAServiceThatIsNull(IAlwaysNull service)
+    {
+        [Fact]
+        public void Test() => Assert.Fail($"Created with {service}.");
+    }
+
+    [Fact]
+    public async Task RegistrationThatReturnsNull_OptionalParameterKeepsItsDefault()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(AcceptsAServiceThatIsNull));
+
+        run.AssertPassed();
+    }
+
+    internal class AcceptsAServiceThatIsNull(IAlwaysNull? service = null)
+    {
+        [Fact]
+        public void Test() => Assert.Null(service);
+    }
+
+    [Fact]
     public async Task UndeclaredFixture_ErrorSaysToDeclareIt()
     {
         var run = await InnerTestRun.RunAsync(typeof(TakesAnUndeclaredFixture));

@@ -22,6 +22,7 @@ public class FixtureSelectionTests
     [InlineData(typeof(DerivesFromTestBed), typeof(OtherClassLevelFixture))]
     [InlineData(typeof(DerivesFromTestBedWithDI), typeof(OtherClassLevelFixture))]
     [InlineData(typeof(DerivesFromTestBedAndTakesAnotherFixture), typeof(OtherClassLevelFixture))]
+    [InlineData(typeof(PassesADerivedFixtureToTestBed), typeof(DerivedClassLevelFixture))]
     [InlineData(typeof(TakesOneOfTwoClassFixtures), typeof(OtherClassLevelFixture))]
     [InlineData(typeof(TakesTheAssemblyFixture), typeof(AssemblyLevelFixture))]
     [InlineData(typeof(TakesAGenericCollectionFixture), typeof(GenericFixture<string>))]
@@ -96,6 +97,20 @@ public class FixtureSelectionTests
         public void Test()
         {
             Assert.NotNull(other);
+            InnerTestRun.Current.Record(supplier.Fixture.ToString());
+        }
+    }
+
+    /// <summary>The base class resolves from the fixture it is given, so the constructor parameters have to as well.</summary>
+    internal class PassesADerivedFixtureToTestBed(DerivedClassLevelFixture fixture, Supplier supplier)
+        : TestBedWithDI<ClassLevelFixture>(fixture), IClassFixture<DerivedClassLevelFixture>
+    {
+        [Inject(Required = true)] private Supplier Property { get; set; } = null!;
+
+        [Fact]
+        public void Test()
+        {
+            Assert.Same(supplier, Property);
             InnerTestRun.Current.Record(supplier.Fixture.ToString());
         }
     }

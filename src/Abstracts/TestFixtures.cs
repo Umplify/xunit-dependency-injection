@@ -18,14 +18,20 @@ internal static class TestFixtures
 	{
 		reasonForNone = null;
 
-		if (GetFixtureTypeOfTestBed(testClass.Class) is { } namedByBaseClass)
+		var namedByBaseClass = GetFixtureTypeOfTestBed(testClass.Class);
+		var taken = constructorArguments.OfType<TestBedFixture>().Distinct();
+		if (namedByBaseClass is not null)
 		{
-			return Get(namedByBaseClass);
+			// The class can pass a derived fixture to its base class, which then resolves from that one.
+			taken = taken.Where(namedByBaseClass.IsInstanceOfType);
 		}
-
-		if (constructorArguments.OfType<TestBedFixture>().Distinct().ToArray() is [var namedByParameter])
+		if (taken.ToArray() is [var namedByParameter])
 		{
 			return namedByParameter;
+		}
+		if (namedByBaseClass is not null)
+		{
+			return Get(namedByBaseClass);
 		}
 
 		var (level, types) = GetLevels(testClass).FirstOrDefault(level => level.Types.Length > 0);
@@ -40,27 +46,6 @@ internal static class TestFixtures
 				$"{nameof(TestBedFixture)} ({string.Join(", ", types.Select(type => type.Name))}). To choose one, make it the only one " +
 				"of them that the constructor takes, or derive the class from TestBed<TFixture>.";
 		return null;
-	}
-
-	/// <summary>Finds every fixture that may have created scopes for a test of <paramref name="testClass"/>.</summary>
-	public static async ValueTask<IReadOnlyCollection<TestBedFixture>> GetAllAsync(IXunitTestClass testClass)
-	{
-		var declared = GetLevels(testClass).SelectMany(level => level.Types);
-		// If a collection fixture is an open generic type, only the constructor tells which closed type is in use.
-		var taken = (testClass.Constructors ?? [])
-			.SelectMany(constructor => constructor.GetParameters())
-			.Select(parameter => parameter.ParameterType)
-			.Where(IsTestBedFixture);
-
-		List<TestBedFixture> fixtures = [];
-		foreach (var type in declared.Concat(taken).Distinct())
-		{
-			if (await TestContext.Current.GetFixture(type) is TestBedFixture fixture)
-			{
-				fixtures.Add(fixture);
-			}
-		}
-		return fixtures;
 	}
 
 	/// <summary>The <c>TFixture</c> of a class derived from <see cref="TestBed{TFixture}"/>.</summary>

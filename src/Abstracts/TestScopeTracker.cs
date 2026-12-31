@@ -51,14 +51,16 @@ internal sealed class TestScopeTracker
 	}
 
 	/// <summary>
-	/// Creates a new scope for everything resolved for a test from now on. If the test has one already, that one is
-	/// still released with the test, but no longer used.
+	/// Creates a new scope for everything resolved for a test from now on, because constructor parameters are injected.
+	/// If the test has a scope already, that one is still released with the test, but no longer used.
 	/// </summary>
 	public AsyncServiceScope StartSharedScope(object test, ServiceProvider root)
 	{
 		lock (_lock)
 		{
-			GetOrAddTest(test).Shared = null;
+			var scopes = GetOrAddTest(test);
+			scopes.IsInjected = true;
+			scopes.Shared = null;
 			return GetOrCreateSharedScope(test, root);
 		}
 	}
@@ -71,6 +73,17 @@ internal sealed class TestScopeTracker
 		lock (_lock)
 		{
 			return _scopesByTest.GetValueOrDefault(test)?.Shared;
+		}
+	}
+
+	/// <summary>
+	/// Whether a test has scopes and one of them supplied constructor parameters.
+	/// </summary>
+	public bool IsInjected(object test)
+	{
+		lock (_lock)
+		{
+			return _scopesByTest.GetValueOrDefault(test) is { IsInjected: true };
 		}
 	}
 
@@ -132,6 +145,10 @@ internal sealed class TestScopeTracker
 		if (!_scopesByTest.TryGetValue(test, out var scopes))
 		{
 			_scopesByTest.Add(test, scopes = new());
+			if (test is ITest { TestCase: var testCase })
+			{
+				ConstructorInjectionFixture.Remember(testCase, this);
+			}
 		}
 		return scopes;
 	}
@@ -142,5 +159,8 @@ internal sealed class TestScopeTracker
 		public List<AsyncServiceScope> All { get; } = [];
 
 		public AsyncServiceScope? Shared { get; set; }
+
+		/// <summary>Whether constructor parameters were injected.</summary>
+		public bool IsInjected { get; set; }
 	}
 }

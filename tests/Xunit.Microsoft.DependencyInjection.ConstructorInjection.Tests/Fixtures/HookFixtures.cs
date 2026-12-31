@@ -30,3 +30,21 @@ public class CollectionWithAGenericHookFixture<T> : ICollectionFixture<GenericHo
 {
     public const string Name = "Generic collection fixture with a hook";
 }
+
+/// <summary>Uses a scoped service from the beginning to the end of each test, as for a transaction.</summary>
+public class UsesAServiceInItsHookFixture : RecordingFixture, INotifyTestLifecycleAsync
+{
+    private RecordedService? _service;
+
+    public ValueTask OnTestStartingAsync(IXunitTest test)
+    {
+        _service = GetScopedService<RecordedService>(TestContext.Current.TestOutputHelper!);
+        return default;
+    }
+
+    public ValueTask OnTestFinishedAsync(IXunitTest test)
+    {
+        _service!.Use("hook");
+        return default;
+    }
+}

@@ -26,6 +26,12 @@ public class ConstructorInjectionSuppressorTests
     public Task WhenConstructorInjectionIsOn_InjectedParameterIsSuppressed()
         => VerifyAsync([TurnedOn, TestClass], Warning(0).WithIsSuppressed(true));
 
+    /// <summary>The feature is a preview, and the compiler makes every user acknowledge that.</summary>
+    [Fact]
+    public Task WhenThePreviewIsNotAcknowledged_TheCompilerReportsAnError() => VerifyAsync(
+        ["[assembly: {|#0:Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjection|}]"],
+        DiagnosticResult.CompilerError("XUDI0002").WithLocation(0));
+
     [Fact]
     public Task WhenTheAssemblyDoesNotTurnItOn_TheWarningStays()
         => VerifyAsync([TestClass], Warning(0).WithIsSuppressed(false));

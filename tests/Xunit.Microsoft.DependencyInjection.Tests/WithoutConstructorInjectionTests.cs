@@ -60,4 +60,12 @@ public class WithoutConstructorInjectionTests
             Assert.Same(_fixture.GetService<RecordedService>(), Property);
         }
     }
+
+    /// <summary>For example to test a helper of the class on its own.</summary>
+    [Fact]
+    public void TestBedWithoutInjectProperties_CanBeCreatedWithoutAFixture()
+        => Assert.NotNull(new HasNoInjectProperties(TestContext.Current.TestOutputHelper!, null!));
+
+    private class HasNoInjectProperties(ITestOutputHelper output, ScopeOffFixture fixture)
+        : TestBedWithDI<ScopeOffFixture>(output, fixture);
 }

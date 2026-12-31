@@ -10,6 +10,7 @@ namespace Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests;
 public class ParameterTests(
     Supplier service,
     IEnumerable<IGreeter> services,
+    IEnumerable<IUnregistered> noServices,
     ILogger<ParameterTests> logger,
     IServiceProvider serviceProvider,
     IServiceScopeFactory scopeFactory,
@@ -36,6 +37,8 @@ public class ParameterTests(
     {
         Assert.Equal(typeof(AssemblyLevelFixture), service.Fixture);
         Assert.IsType<Greeter>(Assert.Single(services));
+        // As in any class that the container creates.
+        Assert.Empty(noServices);
     }
 
     [Fact]

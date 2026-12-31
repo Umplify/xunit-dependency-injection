@@ -54,7 +54,8 @@ public class ScopeLifetimeTests
         [InlineData(2)]
         public Task Test(int row) => UseServiceAsync(service, row);
 
-        protected override ValueTask DisposeAsyncCore() => UseServiceForCleanupAsync(service);
+        // The last step of the cleanup.
+        protected override void Clear() => service.Use("cleanup");
     }
 
     internal class RowsOfATestBed(ScopeOffFixture fixture, RecordedService service)
@@ -185,11 +186,14 @@ public class ScopeLifetimeTests
         public void Test() => service.Use("test");
     }
 
-    /// <summary>Without the assembly attribute, this scope lasts until the fixture is disposed.</summary>
-    [Fact]
-    public async Task GetScopedServiceInAPlainClassWithReplacedHook_IsReleasedWithTheTest()
+    /// <summary>Without the assembly attribute, these scopes last until the fixture is disposed.</summary>
+    [Theory]
+    [InlineData(typeof(UsesGetScopedService))]
+    [InlineData(typeof(UsesGetScopedServiceOfAGenericFixture))]
+    [InlineData(typeof(ReplacesDisposeAsync))]
+    public async Task OtherScopesOfAFixtureWithReplacedHook_AreReleasedWithTheTestCase(Type testClass)
     {
-        var run = await InnerTestRun.RunAsync(typeof(UsesGetScopedService));
+        var run = await InnerTestRun.RunAsync(testClass);
 
         run.AssertPassed();
         Assert.Equal(["service 1 created", "test uses service 1", "service 1 released", "fixture disposed"], run.Events);
@@ -199,6 +203,58 @@ public class ScopeLifetimeTests
     {
         [Fact]
         public void Test() => fixture.GetScopedService<RecordedService>(output)!.Use("test");
+    }
+
+    [Collection(CollectionWithAGenericHookFixture<object>.Name)]
+    internal class UsesGetScopedServiceOfAGenericFixture(GenericHookFixture<string> fixture, ITestOutputHelper output)
+    {
+        [Fact]
+        public void Test() => fixture.GetScopedService<RecordedService>(output)!.Use("test");
+    }
+
+    /// <summary>The base class releases the scopes in its own method, which does not run here.</summary>
+    internal class ReplacesDisposeAsync(ScopeOffHookFixture fixture) : TestBedWithDI<ScopeOffHookFixture>(fixture), IAsyncDisposable
+    {
+        [Fact]
+        public void Test() => GetScopedService<RecordedService>()!.Use("test");
+
+        public new ValueTask DisposeAsync() => default;
+    }
+
+    /// <summary>
+    /// For example a transaction that the fixture rolls back after each test. Test classes that exist before constructor
+    /// injection is turned on must keep working.
+    /// </summary>
+    [Fact]
+    public async Task NothingIsInjected_FixtureCanStillUseItsScopedServicesWhenTheTestFinished()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(LeavesEverythingToTheFixture));
+
+        run.AssertPassed();
+        Assert.Equal(["service 1 created", "hook uses service 1", "service 1 released", "fixture disposed"], run.Events);
+    }
+
+    internal class LeavesEverythingToTheFixture : IClassFixture<UsesAServiceInItsHookFixture>
+    {
+        [Fact]
+        public void Test() { }
+    }
+
+    /// <summary>xUnit.net creates such a fixture on demand. Looking for scopes to release must not be a demand.</summary>
+    [Fact]
+    public async Task TestIsSkipped_GenericFixtureIsNotCreated()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(IsSkipped));
+
+        Assert.IsType<ITestSkipped>(Assert.Single(run.Results), exactMatch: false);
+        Assert.Empty(run.Events);
+    }
+
+    [Collection(CollectionWithAGenericHookFixture<object>.Name)]
+    internal class IsSkipped(GenericHookFixture<string> fixture)
+    {
+        [Fact(Skip = "The fixture would start a container, for example.")]
+        public void Test() => Assert.NotNull(fixture);
     }
 
     [Theory]

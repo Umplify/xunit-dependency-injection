@@ -8,7 +8,7 @@ add no dependency to your project.
 | [XUDI1001](#xudi1001) | Warning | `[Inject]` on a property without a setter |
 | [XUDI1002](#xudi1002) | Info | `[Inject]` in a class that does not derive from `TestBedWithDI<TFixture>` |
 | [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
-| [XUDI0002](#xudi0002) | Error | Use of `[assembly: EnableConstructorInjection]`, which is a preview |
+| [XUDI0002](#xudi0002) | Error | Use of `[assembly: EnableConstructorInjection]`, which is a preview. Reported by the compiler |
 | [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
 
 A rule is a warning only if the injection cannot work and nothing else can supply the value. Info messages appear in the editor, but not in the

@@ -70,10 +70,17 @@ internal sealed class TestClassActivator(ITypeActivator inner) : ITypeActivator
 			if (HasNoValue(parameter, arguments[index]) && registrations.IsKeyedService(parameter.ParameterType, GetKey(parameter)))
 			{
 				scope ??= fixture.StartTestScope(test, testOutputHelper);
-				completed[index] = Resolve(scope, parameter, testClass, fixture) ?? arguments[index];
+				completed[index] = Resolve(scope, parameter, testClass, fixture) ?? DefaultOf(parameter, arguments[index]);
 			}
 		}
 		return completed;
+
+		object? DefaultOf(ParameterInfo parameter, object? argument)
+			=> argument is not Missing
+				? argument
+				: throw new InvalidOperationException(
+					$"Cannot inject the constructor parameter {Describe(parameter)} of {testClass.Name}: " +
+					$"its registration in {fixture.GetType().Name} returned null.");
 	}
 
 	private static object? Resolve(IServiceProvider services, ParameterInfo parameter, Type testClass, TestBedFixture fixture)

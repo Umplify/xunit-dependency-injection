@@ -1,7 +1,8 @@
 namespace Xunit.Microsoft.DependencyInjection.Attributes;
 
 /// <summary>
-/// Attribute to mark constructor parameters that should be resolved as keyed services in factory injection
+/// Attribute to mark constructor parameters that should be resolved as keyed services, in factory injection and in
+/// test classes whose assembly has <see cref="EnableConstructorInjectionAttribute"/>
 /// </summary>
 [AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false)]
 public sealed class FromKeyedServiceAttribute : Attribute

@@ -75,7 +75,7 @@ public class ConstructorInjectionTests(
 | A registered service, including `IEnumerable<T>`, `ILogger<T>` and `IOptions<T>` | The service, from the scope of the test |
 | With `[FromKeyedServices(key)]`, or `[FromKeyedService("key")]` of this library | The keyed service, from the scope of the test |
 | `IServiceProvider` | The scope of the test |
-| Not registered, with a default value | The default |
+| Not registered, with a default value | The default. `IEnumerable<T>` always gets a value, which is empty if nothing is registered |
 | Not registered, without a default value, even if it is nullable | The test fails with a message that names the parameter and the fixture |
 
 A service that is registered but cannot be created fails the test, also if the parameter has a default value.
@@ -84,7 +84,8 @@ A service that is registered but cannot be created fails the test, also if the p
 
 All parameters of a test class come from one fixture derived from `TestBedFixture`. The first rule that matches decides:
 
-1. The `TFixture` of a test class that derives from `TestBed<TFixture>` or `TestBedWithDI<TFixture>`.
+1. The `TFixture` of a test class that derives from `TestBed<TFixture>` or `TestBedWithDI<TFixture>`. If the constructor
+   takes a fixture derived from `TFixture`, that one.
 2. The fixture that the constructor takes, if it takes exactly one.
 3. The nearest declared fixture: class (`IClassFixture<T>`), then collection, then assembly.
 
@@ -94,7 +95,8 @@ If the nearest level has several such fixtures, a required service fails the tes
 
 The services come from a scope that belongs to the test. Each row of a theory is a test of its own. The scope is disposed
 after the test class, so cleanup in the test class can still use the services, and also if the constructor,
-`InitializeAsync` or the test fails. A service that fails to dispose fails the test.
+`InitializeAsync` or the test fails. A service that fails to dispose fails the test. Fixtures are told that the test
+finished (`OnTestFinishedAsync`) after that.
 
 In a class with injected constructor parameters, the whole test uses that scope, whatever `UsePerTestScope` says:
 
@@ -122,6 +124,7 @@ public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScope
 - It is tested with xunit.v3 4.0.0 and 4.0.4, and with xRetry.v3, Xunit.StaFact and Xunit.Combinatorial.
 - Xunit.StaFact does not tell fixtures when a test has finished, only when its test case has. The scopes of its retries,
   and of theory rows with `DisableDiscoveryEnumeration`, are therefore separate but disposed together at the end.
+- If a test times out while its services are still being created, their scope is disposed with the fixture.
 - It does not support Native AOT, where xUnit.net creates test classes in a different way.
 - It wraps xUnit.net's `TypeActivator.Current`. Another extension can wrap that as well, but one that replaces it without
   calling the previous activator turns constructor injection off. Tests then fail with xUnit.net's message that
@@ -235,7 +238,8 @@ protected T? GetKeyedService<T>(string key)
 
 `GetScopedService<T>()` resolves from a new scope on every call; the scope is disposed when the test finishes.
 
-`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services.
+`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services, unless
+[constructor parameters are injected](#lifetime) as well.
 From 11.1 a fixture can override `UsePerTestScope` (preview) to give each test its own scope. See
 [A scope for each test](README.md#a-scope-for-each-test-preview).
 
@@ -391,7 +395,8 @@ All existing code continues to work unchanged. The new approaches are additive:
 
 - `TestBed<TFixture>` continues to work as before
 - `_fixture.GetService<T>(_testOutputHelper)` methods work as before
-- Existing test classes require no changes
+- Existing test classes require no changes. Turning on constructor injection changes one thing for them: an optional
+  constructor parameter whose service is registered gets that service instead of its default
 
 ## Migration Path
 

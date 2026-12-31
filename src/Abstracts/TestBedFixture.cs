@@ -17,7 +17,7 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// released by <see cref="TestBed{TFixture}.DisposeAsync"/>, before the derived fixture is told that the test finished.
 /// If that method does not run, the scopes are released with the fixture: when the test class has another base class,
 /// replaces <c>DisposeAsync</c> without calling it, or fails in its constructor or <c>InitializeAsync</c>.
-/// With <c>[assembly: EnableConstructorInjection]</c> they are released after the test in these cases too.
+/// With <c>[assembly: EnableConstructorInjection]</c> they are released after the test case in these cases too.
 /// Implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
 /// <para>
 /// The container has xUnit.net's <see cref="ITestContextAccessor"/> registered, so application services can
@@ -260,11 +260,6 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <param name="test">The test, as given by <see cref="TestScopeTracker.CurrentTest"/> or a notification.</param>
 	internal ValueTask ReleaseTestScopesAsync(object test) => _testScopes.DisposeTestScopesAsync(test);
-
-	/// <summary>
-	/// Does the same as <see cref="ReleaseTestScopesAsync"/> for every test of a test case.
-	/// </summary>
-	internal ValueTask ReleaseTestCaseScopesAsync(ITestCase testCase) => _testScopes.DisposeTestCaseScopesAsync(testCase);
 
 	/// <summary>
 	/// The services of the one scope that belongs to a test, which is created on first use.
