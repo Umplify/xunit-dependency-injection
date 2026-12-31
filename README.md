@@ -526,7 +526,25 @@ within it - use it to prepare the inputs that `AddServices` registers. For a ful
 
 #### Clearing managed resources
 
-To have managed resources cleaned up, simply override the virtual method of `Clear()`. This is an optional step.
+To clean up what a test has created, override `Clear()` in the test class. This is an optional step:
+
+```csharp
+public class ClearTests(TestProjectFixture fixture) : TestBed<TestProjectFixture>(fixture)
+{
+    private readonly string _file = Path.GetTempFileName();
+
+    // [Fact] methods that use _file
+
+    protected override void Clear() => File.Delete(_file);
+}
+```
+
+It runs once after each test. For asynchronous cleanup, override `DisposeAsyncCore()` in the test class, which runs
+first. Every step runs even if another one throws, and an exception fails the test. See `ClearTests.cs` in the
+examples project.
+
+Before 11.1, `Clear()` and `Dispose(bool)` overrides of a test class were skipped. If you call `Clear()` yourself to
+work around that, remove the call, or it runs twice.
 
 #### Clearing managed resources asynchronously
 
