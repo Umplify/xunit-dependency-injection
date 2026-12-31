@@ -10,7 +10,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 
 1. **🆕 Property Injection (Recommended)** - Clean, declarative syntax using `[Inject]` attributes on properties
 2. **🔧 Traditional Fixture-Based** - Access services via `_fixture.GetService<T>(_testOutputHelper)` (fully backward compatible)
-3. **⚡ Factory Pattern** - True constructor injection into service classes (experimental)
+3. **⚡ Factory Pattern** - Create service objects with constructor injection from the fixture's container (experimental)
 
 ## ✨ Key Features
 
@@ -205,7 +205,7 @@ JSON files, then user secrets, then environment variables:
 protected override bool UseStandardConfigurationPrecedence => true;
 ```
 
-The standard order is planned to become the default in 11.0. See `ConfigurationPrecedenceTests.cs`
+The standard order is planned to become the default in 12.0. See `ConfigurationPrecedenceTests.cs`
 in the examples project.
 
 ### Access the wired up services
@@ -246,9 +246,11 @@ You can call the following method to access the keyed already-wired up services:
 T? GetKeyedService<T>([DisallowNull] string key, ITestOutputHelper testOutputHelper);
 ```
 
-## Constructor Dependency Injection
+<a id="constructor-dependency-injection"></a>
 
-**Available from version 9.2.0 onward**: The library supports constructor-style dependency injection while maintaining full backward compatibility with the existing fixture-based approach.
+## Property injection
+
+**Available from version 9.2.0 onward**: The library sets `[Inject]` properties on your test class while maintaining full backward compatibility with the existing fixture-based approach.
 
 ### Property Injection with TestBedWithDI (Recommended)
 
@@ -266,16 +268,22 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     public PropertyInjectionTests(ITestOutputHelper testOutputHelper, TestProjectFixture fixture)
         : base(testOutputHelper, fixture)
     {
-        // Dependencies are automatically injected after construction
+        // The base constructor has already set the [Inject] properties here
     }
 
     [Fact]
-    public async Task TestWithCleanSyntax()
+    public async Task TestCalculatorThroughPropertyInjection()
     {
-        // Dependencies are immediately available - no fixture calls needed
+        // Arrange - dependencies are already injected via properties
         Assert.NotNull(Calculator);
+        Assert.NotNull(Options);
+
+        // Act
         var result = await Calculator.AddAsync(5, 3);
-        Assert.True(result > 0);
+
+        // Assert
+        var expected = Options.Value.Rate * (5 + 3);
+        Assert.Equal(expected, result);
     }
 }
 ```
@@ -331,7 +339,7 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     internal ICarMaker? ToyotaCarMaker { get; set; }
 
     [Fact]
-    public void TestKeyedServices()
+    public void TestKeyedServicesThroughPropertyInjection()
     {
         Assert.NotNull(PorscheCarMaker);
         Assert.NotNull(ToyotaCarMaker);
@@ -351,7 +359,17 @@ protected T? GetScopedService<T>()
 protected T? GetKeyedService<T>(string key)
 ```
 
-### Benefits of Constructor Dependency Injection
+### Common mistakes
+
+- **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
+- **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
+  A property without one is skipped silently, even with `Required = true`.
+- **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
+  `TestBed<TFixture>` the attribute is ignored and the property is never set.
+
+<a id="benefits-of-constructor-dependency-injection"></a>
+
+### Benefits of property injection
 
 - ✅ **Clean, declarative syntax** - Use `[Inject]` attribute on properties
 - ✅ **No manual fixture calls** - Dependencies available immediately in test methods  
@@ -369,7 +387,12 @@ You can migrate existing tests gradually:
 
 ### Factory Pattern (Experimental)
 
-For true constructor injection into service classes, see [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md) for the factory-based approach.
+`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
+fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
+does not create test classes: constructor injection into test classes is not available and is planned in
+[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
+
+See [CONSTRUCTOR_INJECTION.md](CONSTRUCTOR_INJECTION.md#factory-created-service-objects-experimental) for the factory-based approach.
 
 ### Adding custom logging provider
 
@@ -648,7 +671,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **[Live Examples](https://github.com/Umplify/xunit-dependency-injection/tree/main/examples/Xunit.Microsoft.DependencyInjection.ExampleTests)** - View the complete working examples that demonstrate all features
 * **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>(_testOutputHelper)`  
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
-* **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental constructor injection scenarios
+* **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental creation of service objects with constructor injection
 * **Keyed services**: See `KeyedServicesTests.cs` for .NET 11.0 keyed service examples
 * **Configuration**: See `UserSecretTests.cs` for configuration and user secrets integration
 * **Async disposal**: See `AsyncDisposableTests.cs` and `Fixtures/AsyncDisposableFixture.cs` for async teardown of `IAsyncDisposable` services

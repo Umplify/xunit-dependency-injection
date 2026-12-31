@@ -269,14 +269,14 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// When <see langword="false"/> (the default in 10.x) the order is user secrets, then the JSON files
+	/// When <see langword="false"/> (the default in 10.x and 11.x) the order is user secrets, then the JSON files
 	/// from <see cref="GetTestAppSettings"/>, then environment variables, so a value in a JSON file
 	/// overrides the same key in user secrets.
 	/// </para>
 	/// <para>
 	/// Override and return <see langword="true"/> to use the standard .NET order: JSON files, then user
 	/// secrets, then environment variables, so user secrets override the JSON files.
-	/// The standard order is planned to become the default in version 11.0.
+	/// The standard order is planned to become the default in version 12.0.
 	/// </para>
 	/// </remarks>
 	protected virtual bool UseStandardConfigurationPrecedence => false;

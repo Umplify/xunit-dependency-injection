@@ -195,7 +195,7 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     public PropertyInjectionTests(ITestOutputHelper testOutputHelper, TestProjectFixture fixture)
         : base(testOutputHelper, fixture)
     {
-        // Dependencies are automatically injected after construction
+        // The base constructor has already set the [Inject] properties here
     }
 
     [Fact]
@@ -244,6 +244,14 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
     }
 }
 ```
+
+### Common Mistakes
+
+- **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
+- **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
+  A property without one is skipped silently, even with `Required = true`.
+- **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
+  `TestBed<TFixture>` the attribute is ignored and the property is never set.
 
 ### Benefits of Property Injection
 
@@ -385,12 +393,15 @@ public class Toyota : ICarMaker
 
 ## Factory Pattern (Experimental)
 
-For true constructor injection into service classes, you can use the factory pattern:
+`TestBedFactoryFixture.CreateTestInstance<T>` creates service objects with constructor injection from the
+fixture's container, plus any extra arguments you pass, much like `ActivatorUtilities.CreateInstance`. It
+does not create test classes: constructor injection into test classes is not available and is planned in
+[#365](https://github.com/Umplify/xunit-dependency-injection/issues/365).
 
 ### Factory Fixture Setup
 
 ```csharp
-public class FactoryTestProjectFixture : TestBedFixture
+public class FactoryTestProjectFixture : TestBedFactoryFixture
 {
     protected override void AddServices(IServiceCollection services, IConfiguration? configuration)
         => services
@@ -399,7 +410,7 @@ public class FactoryTestProjectFixture : TestBedFixture
         .AddKeyedTransient<ICarMaker, Toyota>("Toyota")
         .Configure<Options>(config => configuration?.GetSection("Options").Bind(config));
 
-    // Same implementation as TestProjectFixture for other methods...
+    // GetTestAppSettings and AddUserSecrets are the same as in TestProjectFixture
 }
 ```
 
@@ -407,8 +418,8 @@ public class FactoryTestProjectFixture : TestBedFixture
 
 ```csharp
 /// <summary>
-/// Example tests demonstrating factory-based constructor injection
-/// This approach allows for true constructor injection by creating instances via the fixture factory
+/// Example tests demonstrating factory-based constructor injection into service objects,
+/// which the fixture creates from its container. The test class itself is not created this way.
 /// </summary>
 public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixture>
 {
@@ -490,7 +501,7 @@ public class StandardConfigurationPrecedenceFixture : ConfigurationPrecedenceFix
 }
 ```
 
-The standard order is planned to become the default in 11.0.
+The standard order is planned to become the default in 12.0.
 
 ### Validating the Container (10.2+)
 
@@ -871,7 +882,7 @@ collection → class → method → case.
 3. **Keyed Services** - Use for multiple implementations of the same interface
 4. **Configuration** - Store non-sensitive data in `appsettings.json`, sensitive data in user secrets
 5. **Service Lifetimes** - Choose appropriate lifetimes based on your testing needs
-6. **Factory Pattern** - Use for true constructor injection when needed
+6. **Factory Pattern** - Use to create service objects with constructor injection when needed
 7. **Test Ordering** - Use sparingly, only when tests have dependencies on each other
 
 ## Migration Guide
@@ -887,7 +898,7 @@ public class MyTests : TestBed<TestProjectFixture>
     {
         var calculator = _fixture.GetService<ICalculator>(_testOutputHelper);
         var result = await calculator.AddAsync(1, 2);
-        Assert.Equal(3, result);
+        Assert.Equal(30, result); // (1 + 2) * the Rate of 10 in appsettings.json
     }
 }
 ```
@@ -902,7 +913,7 @@ public class MyTests : TestBedWithDI<TestProjectFixture>
     public async Task TestCalculation()
     {
         var result = await Calculator.AddAsync(1, 2);
-        Assert.Equal(3, result);
+        Assert.Equal(30, result); // (1 + 2) * the Rate of 10 in appsettings.json
     }
 }
 ```
