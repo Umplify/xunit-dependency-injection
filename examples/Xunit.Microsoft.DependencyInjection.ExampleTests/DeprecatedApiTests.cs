@@ -4,7 +4,7 @@ namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 #pragma warning disable XUDI0001
 
 /// <summary>
-/// The APIs that are deprecated in 12.0 and will be removed in 13.0. They still work. For what to use instead, see
+/// The APIs that are deprecated in 12.0 and planned to be removed in 13.0. They still work. For what to use instead, see
 /// <see cref="MinimalConstructorTests"/> and <see cref="CreateInstanceTests"/>.
 /// </summary>
 public class DeprecatedApiTests(ITestOutputHelper testOutputHelper, DeprecatedFactoryFixture fixture)

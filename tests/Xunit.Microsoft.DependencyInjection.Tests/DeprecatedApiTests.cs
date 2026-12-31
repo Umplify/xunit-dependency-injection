@@ -5,7 +5,7 @@ using Xunit.v3;
 namespace Xunit.Microsoft.DependencyInjection.Tests;
 
 /// <summary>
-/// The APIs that are deprecated in 12.0 and removed in 13.0: which ones they are, what the compiler says about them, and
+/// The APIs that are deprecated in 12.0 and planned to be removed in 13.0: which ones they are, what the compiler says about them, and
 /// that they still do what they did.
 /// </summary>
 public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
@@ -55,7 +55,7 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
         // An anchor is case-sensitive, so this is not the ID.
         Assert.Equal("https://umplify.github.io/xunit-dependency-injection/DIAGNOSTICS.html#xudi0001", attribute.UrlFormat);
         Assert.Contains(_deprecated[name], attribute.Message);
-        Assert.Contains("removed in 13.0", attribute.Message);
+        Assert.Contains("planned to be removed in 13.0", attribute.Message);
     }
 
     private static string GetName(MemberInfo member) => member switch
@@ -139,6 +139,7 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
 
         Assert.StartsWith($"Cannot create {type.Name}: resolving its constructor parameter DisposableService service", exception.Message);
         Assert.Contains($"Use ActivatorUtilities.CreateInstance<{type.Name}>(scope.ServiceProvider, ...) with a scope from GetAsyncScope()", exception.Message);
+        Assert.Contains("needs a public constructor, [FromKeyedServices] instead of [FromKeyedService]", exception.Message);
         Assert.Contains("override GetServiceProviderOptions() in Fixture and return new() { ValidateScopes = false }", exception.Message);
         Assert.Equal("Microsoft.Extensions.DependencyInjection", exception.InnerException!.Source);
 
@@ -181,6 +182,10 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("plain", New<NeedsKeyed>().Name);
         Assert.Equal("keyed", New<NeedsKeyedMigrated>().Name);
 
+        // A key that is not a string was ignored before.
+        Assert.Equal("plain", Old<NeedsEnumKeyed>().Name);
+        Assert.Equal("enum", New<NeedsEnumKeyed>().Name);
+
         // Only public constructors.
         Assert.NotNull(Old<HasAnInternalConstructor>());
         Assert.Throws<InvalidOperationException>(() => New<HasAnInternalConstructor>());
@@ -190,17 +195,29 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
         Assert.Throws<InvalidOperationException>(() => New<NeedsOutputAndFixture>());
         Assert.Same(fixture, New<NeedsOutputAndFixture>(testOutputHelper, fixture).Fixture);
 
+        // Another public constructor that fits is used without an error.
+        Assert.Equal("internal", Old<HasAnInternalAndAPublicConstructor>().Used);
+        Assert.Equal("public", New<HasAnInternalAndAPublicConstructor>().Used);
+        Assert.Equal("output", Old<HasAConstructorWithOutput>().Used);
+        Assert.Equal("no output", New<HasAConstructorWithOutput>().Used);
+        Assert.Equal("output", New<HasAConstructorWithOutput>(testOutputHelper).Used);
+
         // Every argument is used, and only once.
         Assert.Equal("plain", Old<NeedsNamed>("unused").Name);
         Assert.Throws<InvalidOperationException>(() => New<NeedsNamed>("unused"));
         Assert.Equal("aa", Old<NeedsTwoStrings>("a").Value);
         Assert.Throws<InvalidOperationException>(() => New<NeedsTwoStrings>("a"));
+        Assert.Equal("aa", Old<NeedsTwoStrings>("a", "b").Value);
         Assert.Equal("ab", New<NeedsTwoStrings>("a", "b").Value);
 
         // Two constructors of the same length.
         Assert.NotNull(Old<HasTwoEqualConstructors>());
         Assert.StartsWith("Multiple constructors", Assert.Throws<InvalidOperationException>(() => New<HasTwoEqualConstructors>()).Message);
         Assert.Equal("scoped", New<HasTwoEqualConstructorsMigrated>().Used);
+
+        // The marked constructor is used, even if it is not the longest.
+        Assert.Equal("longest", Old<HasAMarkedConstructor>().Used);
+        Assert.Equal("marked", New<HasAMarkedConstructor>().Used);
 
         // Errors are not swallowed, neither those of a constructor nor those of a registered service.
         Assert.Equal("", Old<FailsWithAService>().Name);
@@ -213,6 +230,25 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(5, New<HasOptionalParameters>().Number);
         Assert.Equal(1, Old<HasThreeConstructors>().ParameterCount);
         Assert.Equal(1, New<HasThreeConstructors>().ParameterCount);
+    }
+
+    /// <summary>The way in the migration guide to share scoped services with the <c>[Inject]</c> properties.</summary>
+    [Fact]
+    public async Task ActivatorUtilities_WithTheScopeOfTheTest_SharesScopedServices()
+    {
+        await using var fixture = new Fixture();
+        var bed = new Bed(testOutputHelper, fixture);
+        await using var scope = fixture.GetAsyncScope();
+
+        Assert.Same(bed.Injected, bed.Create<NeedsScoped>().Service);
+        Assert.NotSame(bed.Injected, ActivatorUtilities.CreateInstance<NeedsScoped>(scope.ServiceProvider).Service);
+    }
+
+    private sealed class Bed(ITestOutputHelper output, Fixture fixture) : TestBedWithDI<Fixture>(output, fixture)
+    {
+        [Inject] public DisposableService Injected { get; private set; } = null!;
+
+        public T Create<T>() => ActivatorUtilities.CreateInstance<T>(GetService<IServiceProvider>()!);
     }
 
     private static Task OutsideAnyTest(Action action)
@@ -243,6 +279,7 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
                 .AddKeyedScoped<DisposableService>(Key)
                 .AddTransient(_ => new Named("plain"))
                 .AddKeyedTransient(Key, (_, _) => new Named("keyed"))
+                .AddKeyedTransient(EnumKey.One, (_, _) => new Named("enum"))
                 .AddTransient<ServiceWithMissingDependency>();
     }
 
@@ -272,6 +309,38 @@ public class DeprecatedApiTests(ITestOutputHelper testOutputHelper)
     private sealed class NeedsKeyed([FromKeyedService(Key)] Named named) : NeedsNamed(named);
 
     private sealed class NeedsKeyedMigrated([FromKeyedServices(Key)] Named named) : NeedsNamed(named);
+
+    private enum EnumKey { One }
+
+    private sealed class NeedsEnumKeyed([FromKeyedServices(EnumKey.One)] Named named) : NeedsNamed(named);
+
+    private sealed class HasAnInternalAndAPublicConstructor
+    {
+        public HasAnInternalAndAPublicConstructor() => Used = "public";
+
+        internal HasAnInternalAndAPublicConstructor(Named named) => Used = named is null ? "" : "internal";
+
+        public string Used { get; }
+    }
+
+    private sealed class HasAConstructorWithOutput
+    {
+        public HasAConstructorWithOutput(Named named) => Used = named is null ? "" : "no output";
+
+        public HasAConstructorWithOutput(Named named, ITestOutputHelper output) => Used = named is null || output is null ? "" : "output";
+
+        public string Used { get; }
+    }
+
+    private sealed class HasAMarkedConstructor
+    {
+        [ActivatorUtilitiesConstructor]
+        public HasAMarkedConstructor() => Used = "marked";
+
+        public HasAMarkedConstructor(Named named) => Used = named is null ? "" : "longest";
+
+        public string Used { get; }
+    }
 
     private sealed class HasAnInternalConstructor
     {

@@ -11,7 +11,7 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// <see cref="ActivatorUtilities.CreateInstance{T}(IServiceProvider, object[])"/> and the services of a scope from
 /// <see cref="TestBedFixture.GetAsyncScope()"/>. It uses only public constructors, takes the keys of keyed services from
 /// <see cref="FromKeyedServicesAttribute"/> only, and needs the output helper and the fixture as arguments if the constructor
-/// takes them. The section "Migrating to 12.0" of the README has all differences.
+/// takes them. The section "Migrating to 12.0" of the README describes the differences.
 /// </remarks>
 [Obsolete(Deprecations.TestBedFactoryFixture, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
 public abstract class TestBedFactoryFixture : TestBedFixture
@@ -161,7 +161,7 @@ public abstract class TestBedFactoryFixture : TestBedFixture
 							ScopeErrors.GetAdvice(error, parameter.ParameterType, this,
 								$"{nameof(CreateTestInstance)} uses the root container, which does not provide scoped services. Use " +
 								$"ActivatorUtilities.CreateInstance<{testType.Name}>(scope.ServiceProvider, ...) with a scope from " +
-								"GetAsyncScope() instead."),
+								$"GetAsyncScope() instead. {Deprecations.ActivatorUtilitiesNeeds}"),
 							error);
 					}
 				}

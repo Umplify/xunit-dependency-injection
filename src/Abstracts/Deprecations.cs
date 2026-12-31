@@ -12,7 +12,7 @@ internal static class Deprecations
 	public const string UrlFormat = "https://umplify.github.io/xunit-dependency-injection/DIAGNOSTICS.html#xudi0001";
 
 	private const string WithoutOutputHelper =
-		"without an output helper. Logs go to the output of the running test anyway. This overload will be removed in 13.0.";
+		"without an output helper. Logs go to the output of the running test anyway. This overload is planned to be removed in 13.0.";
 
 	public const string GetServiceProvider = $"Use GetServiceProvider() {WithoutOutputHelper}";
 
@@ -26,7 +26,11 @@ internal static class Deprecations
 
 	public const string TestBedFactoryFixture =
 		"Derive the fixture from TestBedFixture, and replace CreateTestInstance<T>(...) with " +
-		"ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider, ...), where scope comes from GetAsyncScope(). That needs a " +
-		"public constructor, [FromKeyedServices] instead of [FromKeyedService], and the output helper and the fixture as " +
-		"arguments if the constructor takes them. This class will be removed in 13.0.";
+		"ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider, ...), where scope comes from GetAsyncScope(). " +
+		$"{ActivatorUtilitiesNeeds} This class is planned to be removed in 13.0.";
+
+	/// <summary>What to change in a class so that the replacement for <c>CreateTestInstance</c> creates the same object.</summary>
+	public const string ActivatorUtilitiesNeeds =
+		"That needs a public constructor, [FromKeyedServices] instead of [FromKeyedService], and the output helper and the " +
+		"fixture as arguments if the constructor takes them.";
 }

@@ -844,7 +844,9 @@ The methods of the fixture that take an `ITestOutputHelper`, and `TestBedFactory
 are planned to be removed in 13.0.
 
 **Symptom.** The compiler reports warning [`XUDI0001`](DIAGNOSTICS.md#xudi0001) where your code uses them. If the project
-sets `TreatWarningsAsErrors`, it is an error, and the build fails.
+sets `TreatWarningsAsErrors`, it is an error, and the build fails. For `TestBedFactoryFixture` the warning is where a
+fixture derives from it, not at the calls of `CreateTestInstance`. If your fixture comes from another project or package,
+search your code for those calls.
 
 **Fix.** Leave the output helper out. For `TestBedFactoryFixture`, see the next section. You can make these changes before
 you upgrade: the new overloads exist from 10.2, and `GetScopedService<T>()` from 11.2.
@@ -858,9 +860,10 @@ you upgrade: the new overloads exist from 10.2, and `GetScopedService<T>()` from
 | `_fixture.GetAsyncScope(_testOutputHelper)` | `_fixture.GetAsyncScope()` |
 
 This does not change where logs go: to the output of the test that is running. The helper received only what was logged
-while no test was running. If you passed one of your own to capture that, add a provider for it in
-[`AddLoggingProvider(...)`](#adding-custom-logging-provider). The constructors of `TestBed<TFixture>` and
-`TestBedWithDI<TFixture>` that take an output helper are not deprecated.
+while no test was running. If you passed one of your own to capture that, add an `OutputLoggerProvider` for it in
+[`AddLoggingProvider(...)`](#adding-custom-logging-provider). It then receives what the tests log as well.
+
+The constructors of `TestBed<TFixture>` and `TestBedWithDI<TFixture>` that take an output helper are not deprecated.
 
 **Opt-out.** This silences only these warnings, in the project file or in `Directory.Build.props`:
 
@@ -893,19 +896,29 @@ var report = ActivatorUtilities.CreateInstance<Report>(scope.ServiceProvider, "t
 ```
 
 `CreateTestInstance(type, ...)` becomes `ActivatorUtilities.CreateInstance(scope.ServiceProvider, type, ...)`. The scope
-provides scoped services too, and disposes what it has created, so keep it as long as you use the object. To use the root
-container, as `CreateTestInstance` does, pass `_fixture.GetServiceProvider()` instead of `scope.ServiceProvider`.
+provides scoped services too. It disposes the services it has provided, so keep it as long as you use the object. It does
+not dispose the object itself, and neither did `CreateTestInstance`.
 
-Both use the longest constructor that they have all parameters for, and the default value of an optional parameter that is
-not registered. These are the differences:
+Instead of `scope.ServiceProvider` you can pass:
+
+- `GetService<IServiceProvider>()!` in a class derived from `TestBedWithDI`. This is the scope of the test, unless
+  the fixture turns `UsePerTestScope` off. The object gets the same scoped services as the `[Inject]` properties, and there
+  is no scope to dispose.
+- `_fixture.GetServiceProvider()`, the root container, which `CreateTestInstance` uses.
+
+Both ways of creating an object use the longest constructor that they have all parameters for, and the default value of an
+optional parameter that is not registered. These are the differences. **Check classes with several constructors:** where the
+table says that `CreateInstance` fails, it uses another public constructor without an error if one fits.
 
 | Your code | `ActivatorUtilities.CreateInstance` | What to do |
 | --------- | ----------------------------------- | ---------- |
 | A parameter has `[FromKeyedService("key")]` | **Ignores the key.** It uses the service without a key if there is one, and fails otherwise | Use `[FromKeyedServices("key")]` of Microsoft.Extensions.DependencyInjection. `CreateTestInstance` knows it too, so change this first |
+| A parameter has `[FromKeyedServices(key)]` with a key that is not a string | Uses the key. `CreateTestInstance` ignored it | Nothing, but the object can get another service than before |
 | The constructor is not public | `A suitable constructor ... could not be located` | Make the constructor public. The class can stay internal |
 | The constructor takes `ITestOutputHelper` or the fixture | `Unable to resolve service`, or the default value of an optional parameter | Pass them as arguments: `CreateInstance<Report>(scope.ServiceProvider, _testOutputHelper, _fixture)` |
-| An argument is `null` or not used, or two parameters share one | Fails with one of these messages | Pass one argument for each parameter that needs one |
+| An argument is `null` or not used, or two parameters share one | Fails with one of these messages. Two arguments of the same type go to two parameters, where `CreateTestInstance` used the first one for both | Pass one argument for each parameter that needs one |
 | Two constructors with the same number of parameters can be used | `Multiple constructors ... were found` | Put `[ActivatorUtilitiesConstructor]` on one of them |
+| A constructor has `[ActivatorUtilitiesConstructor]` | Always uses that one. `CreateTestInstance` ignored the attribute | Remove the attribute if you want the longest one |
 | The constructor throws, or a registered service cannot be created | You get that exception. `CreateTestInstance` tried another constructor or a default value, or hid the reason | Fix the error, or expect that exception in the test |
 
 If you pass no arguments, you can also register the class in `AddServices` and get it like any other service, for example
@@ -1130,7 +1143,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
 * **Theory data from services**: See `ServiceDataTests.cs` for theories whose rows come from a method that takes services
 * **Object creation**: See `CreateInstanceTests.cs` for objects that `ActivatorUtilities` creates with services of the fixture
-* **Deprecated APIs**: See `DeprecatedApiTests.cs` for the APIs that will be removed in 13.0
+* **Deprecated APIs**: See `DeprecatedApiTests.cs` for the APIs that are planned to be removed in 13.0
 * **Keyed services**: See `KeyedServicesTests.cs` for keyed service examples
 * **Configuration**: See `UserSecretTests.cs` for configuration and user secrets integration
 * **Async disposal**: See `AsyncDisposableTests.cs` and `Fixtures/AsyncDisposableFixture.cs` for async teardown of `IAsyncDisposable` services
