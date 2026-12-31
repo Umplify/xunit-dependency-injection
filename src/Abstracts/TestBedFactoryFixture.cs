@@ -11,7 +11,7 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// <see cref="ActivatorUtilities.CreateInstance{T}(IServiceProvider, object[])"/> and the services of a scope from
 /// <see cref="TestBedFixture.GetAsyncScope()"/>. It uses only public constructors, takes the keys of keyed services from
 /// <see cref="FromKeyedServicesAttribute"/> only, and needs the output helper and the fixture as arguments if the constructor
-/// takes them. The section "Migrating to 12.0" of the README describes the differences.
+/// takes them. MIGRATION.md in the repository of the library describes the differences.
 /// </remarks>
 [Obsolete(Deprecations.TestBedFactoryFixture, DiagnosticId = Deprecations.DiagnosticId, UrlFormat = Deprecations.UrlFormat)]
 public abstract class TestBedFactoryFixture : TestBedFixture

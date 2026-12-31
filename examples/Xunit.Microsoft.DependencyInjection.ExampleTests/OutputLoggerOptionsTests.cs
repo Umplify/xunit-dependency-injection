@@ -56,3 +56,15 @@ public class OutputLoggerOptionsTests(ITestOutputHelper testOutputHelper, Output
         Assert.InRange(parsed, before, DateTime.UtcNow.AddSeconds(1));
     }
 }
+
+/// <summary>Example showing how to see messages of the levels <c>Debug</c> and <c>Trace</c>.</summary>
+public class TraceLoggingTests(TraceLoggingFixture fixture) : TestBed<TraceLoggingFixture>(fixture)
+{
+    [Fact]
+    public void TraceMessagesAreWritten()
+    {
+        _fixture.GetService<ILogger<TraceLoggingTests>>()!.LogTrace("details");
+
+        Assert.Contains("details", _testOutputHelper.Output);
+    }
+}
