@@ -513,7 +513,8 @@ using Xunit.v3;
 
 `TestBedFixture` builds its container lazily on first use. As of 10.1.0 that initialization is **thread-safe**:
 however many tests reach the fixture at once, exactly one `ServiceProvider` is built and every caller gets the
-same instance. See `ParallelFixtureAccessTests` in the examples project for the regression tests covering it.
+same instance. See `ParallelFixtureAccessTests` in the
+[unit test project](https://github.com/Umplify/xunit-dependency-injection/tree/main/tests/Xunit.Microsoft.DependencyInjection.Tests) for the regression tests covering it.
 
 #### What still needs your attention
 
@@ -641,7 +642,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Async disposal**: See `AsyncDisposableTests.cs` and `Fixtures/AsyncDisposableFixture.cs` for async teardown of `IAsyncDisposable` services
 * **Advanced patterns**: See `AdvancedDependencyInjectionTests.cs` for `IOptions<T>`, `Func<T>`, and `Action<T>` examples
 * **xUnit.net v4 lifecycle hooks**: See `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs` for a fixture that reacts to test class start and finish
-* **Parallel-safe fixtures**: See `ParallelFixtureAccessTests.cs` for the concurrency guarantees of `TestBedFixture`
+* **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 
 🏢 [Digital Silo](https://digitalsilo.io/)'s unit tests and integration tests are using this library in production.

@@ -26,6 +26,7 @@ steps:
     command: 'restore'
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
     feedsToUse: 'select'
 - script: echo Started building the source code
@@ -35,6 +36,28 @@ steps:
     command: 'build'
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
     arguments: '--configuration $(BuildConfiguration)'
-    
+
+# xunit.v3 4.x runs on Microsoft Testing Platform, which rejects VSTest options such as the
+# `--logger trx` that this task injects when publishTestResults is left on. Ask MTP for the TRX
+# report directly and publish it in a separate step. MTP names each TRX file after its test
+# assembly, so the projects can share one results directory.
+- task: DotNetCoreCLI@2
+  displayName: 'Running tests'
+  inputs:
+    command: 'test'
+    projects: |
+      **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
+      **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
+    arguments: '--configuration $(BuildConfiguration) --report-trx --results-directory $(Agent.TempDirectory)/TestResults'
+    publishTestResults: false
+- task: PublishTestResults@2
+  displayName: 'Publishing test results'
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: 'VSTest'
+    testResultsFiles: '$(Agent.TempDirectory)/TestResults/*.trx'
+    testRunTitle: 'Unit and example tests'
+    failTaskOnFailedTests: false

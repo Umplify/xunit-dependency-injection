@@ -7,6 +7,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Xunit.Microsoft.DependencyI
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Xunit.Microsoft.DependencyInjection.ExampleTests", "..\examples\Xunit.Microsoft.DependencyInjection.ExampleTests\Xunit.Microsoft.DependencyInjection.ExampleTests.csproj", "{B8F50313-1C91-4212-A11A-6D3589BA8DF7}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Xunit.Microsoft.DependencyInjection.Tests", "..\tests\Xunit.Microsoft.DependencyInjection.Tests\Xunit.Microsoft.DependencyInjection.Tests.csproj", "{1E61903C-AD69-472D-8DD6-6AD67C90CC26}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{B8F50313-1C91-4212-A11A-6D3589BA8DF7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B8F50313-1C91-4212-A11A-6D3589BA8DF7}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B8F50313-1C91-4212-A11A-6D3589BA8DF7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1E61903C-AD69-472D-8DD6-6AD67C90CC26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1E61903C-AD69-472D-8DD6-6AD67C90CC26}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1E61903C-AD69-472D-8DD6-6AD67C90CC26}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1E61903C-AD69-472D-8DD6-6AD67C90CC26}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

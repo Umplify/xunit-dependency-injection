@@ -54,6 +54,7 @@ These stay as they are. Only bump the copy-paste `PackageReference` sample.
 
 ```bash
 dotnet build src/Xunit.Microsoft.DependencyInjection.sln -c Release
+dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests -c Release
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests -c Release
 dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj -c Release \
   /p:Version=<NEW_VERSION> -o /tmp/pack-check

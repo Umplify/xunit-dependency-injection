@@ -1,6 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
-
-namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
+namespace Xunit.Microsoft.DependencyInjection.Tests;
 
 /// <summary>
 /// xUnit.net v4 can run every test in an assembly in parallel (<c>ParallelMode.All</c>), which means
@@ -13,7 +11,7 @@ public class ParallelFixtureAccessTests
     [Fact]
     public void GetServiceProvider_ConcurrentFirstAccess_BuildsSingleProvider()
     {
-        using var fixture = new Fixtures.TestProjectFixture();
+        using var fixture = new ServicesFixture();
         var outputHelper = TestContext.Current.TestOutputHelper!;
 
         var providers = new ServiceProvider[64];
@@ -25,11 +23,11 @@ public class ParallelFixtureAccessTests
     [Fact]
     public void GetService_ConcurrentFirstAccess_ResolvesTheSameSingleton()
     {
-        using var fixture = new Fixtures.TestProjectFixture();
+        using var fixture = new ServicesFixture();
         var outputHelper = TestContext.Current.TestOutputHelper!;
 
-        var singletons = new ISingletonService?[64];
-        Parallel.For(0, singletons.Length, i => singletons[i] = fixture.GetService<ISingletonService>(outputHelper));
+        var singletons = new IGreeter?[64];
+        Parallel.For(0, singletons.Length, i => singletons[i] = fixture.GetService<IGreeter>(outputHelper));
 
         Assert.All(singletons, singleton => Assert.NotNull(singleton));
         Assert.Single(singletons.Distinct());

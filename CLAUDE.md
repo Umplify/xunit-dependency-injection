@@ -10,7 +10,8 @@ projects outside this repository.
 | Path | What it is |
 |------|------------|
 | `src/` | The packaged library. `Abstracts/` holds the base classes users derive from, plus `Attributes/`, `Logging/`, `TestsOrder/` |
-| `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` | The test suite *and* the source of the documentation snippets - one test class per feature |
+| `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` | Example tests *and* the source of the documentation snippets - one test class per feature |
+| `tests/Xunit.Microsoft.DependencyInjection.Tests/` | Unit tests for library behaviour that does not make a useful usage example |
 | `Directory.Packages.props` | Central package management - **all** versions are pinned here, never in a csproj |
 | `azure-pipelines.yml` | Release pipeline; packs and pushes to nuget.org on a tag |
 | `azure-pipeline-PR.yml` | PR validation pipeline |
@@ -18,7 +19,8 @@ projects outside this repository.
 ## Build and test
 
 ```bash
-dotnet build src/Xunit.Microsoft.DependencyInjection.sln     # covers both projects
+dotnet build src/Xunit.Microsoft.DependencyInjection.sln     # covers all three projects
+dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
 ```
 
@@ -38,8 +40,8 @@ not apply here.
   following the existing one-class-per-feature pattern, and update the docs that quote it.
 - **The version number is hard-coded in three places** - the csproj and both Azure
   pipelines - plus the docs. Use the `release-prep` skill when bumping it.
-- **Example tests do not gate the release pipeline** (`continueOnError: true` in
-  `azure-pipelines.yml`), so run them locally and take failures seriously.
+- **Both test projects gate the pipelines.** A failure fails the PR build, and in
+  `azure-pipelines.yml` it stops the push to nuget.org, so run both locally.
 
 ## Documentation
 

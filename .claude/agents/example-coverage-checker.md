@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 model: inherit
 ---
 
-`examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` is this repository's test
+`examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` is this repository's example
 suite **and** its living documentation - the snippets in `README.md`, `Examples.md` and
 `CONSTRUCTOR_INJECTION.md` mirror real files in it. A feature that lands without an
 example is both untested and undocumented.
@@ -42,9 +42,9 @@ Follow that pattern for anything new rather than bolting assertions onto an unre
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
 ```
 
-Note that `azure-pipelines.yml` runs these tests with `continueOnError: true`, so a
-failure there does not block the release pipeline - report failures loudly, they will
-not be caught downstream.
+Library internals that would not make a useful usage example are covered by the unit tests in
+`tests/Xunit.Microsoft.DependencyInjection.Tests/`. Run those too. A failure in either project
+fails both Azure pipelines.
 
 ## Output
 
