@@ -5,6 +5,73 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [12.0.0] - 2026-12-31
+
+Major release: the opt-in behavior of 11.x is now the default, and the oldest APIs are deprecated. No API was removed, so
+existing code still compiles, unless it treats warnings as errors. Tests that relied on the old defaults can fail; see
+*Migration Guide*.
+
+### Breaking Changes
+- **`[Inject]` is required by default.** If the service cannot be resolved, creating the test class fails, with a message
+  that names the property, the service and the fixture. The property used to stay `null`. To get that back, use
+  `[Inject(Required = false)]`. (#370)
+- **Each test has its own service scope by default.** `[Inject]` properties and the `GetService<T>()`,
+  `GetKeyedService<T>()` and `ResolveService()` helpers of `TestBedWithDI` resolve from it. Scoped services no longer
+  keep their state from one test of a class to the next, and they and disposable transient services are disposed after
+  each test. To get the old behavior back, override `UsePerTestScope` and return `false`. That also turns the validation
+  of scopes off, unless you override `GetServiceProviderOptions()`. (#370)
+- **The container validates scopes by default.** Methods that use the root container, such as `_fixture.GetService<T>()`,
+  throw for scoped services, and so does every singleton that depends on one. Use `_fixture.GetScopedService<T>()` or
+  `GetAsyncScope()`. To turn this off, override `GetServiceProviderOptions()` and return
+  `new() { ValidateScopes = false }`. In a `TestBedHostFixture` or a `TestBedWebApplicationFixture`, the host or the
+  application still decides. (#370)
+- **User secrets override JSON files by default**, as in an application. Environment variables still override both. To
+  get the old order back, override `UseStandardConfigurationPrecedence` and return `false`. (#370)
+- `TestBedFactoryFixture.CreateTestInstance` throws if a constructor parameter needs a scoped service while the container
+  validates scopes. It used to try another constructor or use the default of the parameter. Pass the service as an
+  additional parameter. (#370)
+- `base.GetServiceProviderOptions()` no longer returns `null` in a `TestBedFixture`, so an override such as
+  `base.GetServiceProviderOptions() ?? new() { ValidateOnBuild = true }` has no effect any more. (#370)
+
+### Deprecated
+- The methods of `TestBedFixture` that take an `ITestOutputHelper`: `GetServiceProvider`, `GetService<T>`,
+  `GetKeyedService<T>`, `GetScopedService<T>` and `GetAsyncScope`. Leave the output helper out. Logs go to the output of
+  the running test without it. (#371)
+- `TestBedFactoryFixture`. Derive the fixture from `TestBedFixture`, and create objects with
+  `ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider, ...)` and a scope from `GetAsyncScope()`. Replace
+  `[FromKeyedService]` with `[FromKeyedServices]` first, because `ActivatorUtilities` ignores it. `MIGRATION.md` lists
+  all differences. (#371)
+
+These APIs still work as before and are planned to be removed in 13.0. Using them reports the warning `XUDI0001`, which
+fails the build if you treat warnings as errors. To silence only this warning, add `XUDI0001` to `NoWarn`.
+
+### Changed
+- `UsePerTestScope` is no longer a preview. (#370)
+- When the container refuses a service because of its scope, the exception now also says what to do. `ResolveService()`
+  and `[Inject(Required = false)]` still return `null` and write this to the test output. (#370)
+- If a fixture implements `INotifyTestLifecycleAsync` itself, and the test class does not release its scopes, they are now
+  disposed after the test case, not with the fixture. For this, `TestBedFixture` implements
+  `INotifyTestCaseLifecycleAsync`. In a fixture of your own, prefer `INotifyTestCaseLifecycle`. (#370)
+- The documentation has a new structure. The README starts with a quick start and compares the library with
+  Xunit.DependencyInjection. Reference material moved to `FIXTURES.md`, `HOST_FIXTURES.md` and `XUNIT_V4.md`.
+  `MIGRATION.md` describes how to move from `_fixture.GetService<T>()` to injection, and how to upgrade to 12.0. (#372)
+
+### Fixed
+- The scopes of Xunit.StaFact tests lasted until the fixture was disposed, unless constructor injection was turned on.
+  They are now disposed after the test case. (#370)
+
+### Migration Guide
+To migrate from version 11.x to 12.0.0:
+1. Update the package reference to version 12.0.0, and `Xunit.Microsoft.DependencyInjection.AspNetCore` to the same
+   version if you use it.
+2. To fix tests later, first keep the old defaults: derive your fixtures from a base class that overrides
+   `UsePerTestScope` and `UseStandardConfigurationPrecedence` and returns `false` from both.
+3. Run the tests. For each failure, the exception names the service and says what to do.
+4. Replace the APIs that the compiler reports as `XUDI0001`.
+
+[`MIGRATION.md`](MIGRATION.md#to-120) has the symptoms, the fix and the opt-out for each new default, and
+[the replacement for each deprecated API](MIGRATION.md#deprecated-apis).
+
 ## [11.2.0] - 2026-12-31
 
 Minor release: fixtures for applications built on the generic host and on ASP.NET Core, and theory data from
