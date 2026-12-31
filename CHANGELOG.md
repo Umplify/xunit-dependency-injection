@@ -52,8 +52,8 @@ fails the build if you treat warnings as errors. To silence only this warning, a
 - If a fixture implements `INotifyTestLifecycleAsync` itself, and the test class does not release its scopes, they are now
   disposed after the test case, not with the fixture. For this, `TestBedFixture` implements
   `INotifyTestCaseLifecycleAsync`. In a fixture of your own, prefer `INotifyTestCaseLifecycle`. (#370)
-- The documentation has a new structure. The README starts with a quick start and compares the library with
-  Xunit.DependencyInjection. Reference material moved to `FIXTURES.md`, `HOST_FIXTURES.md` and `XUNIT_V4.md`.
+- The documentation has a new structure. The README starts with a quick start. Reference material moved to
+  `FIXTURES.md`, `HOST_FIXTURES.md` and `XUNIT_V4.md`.
   `MIGRATION.md` describes how to move from `_fixture.GetService<T>()` to injection, and how to upgrade to 12.0. (#372)
 
 ### Fixed
