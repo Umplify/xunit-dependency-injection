@@ -20,6 +20,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 - 🧪 **Service lifetime management** - Transient, Scoped, and Singleton services work as expected
 - ♻️ **Async disposal support** - Container-managed `IAsyncDisposable` services are disposed asynchronously during fixture teardown
 - 📦 **Microsoft.Extensions ecosystem** - Built on the same DI container used by ASP.NET Core
+- 🔍 **Compile-time checks** - Analyzers in the package report `[Inject]` where it would be ignored (from 11.1, see [Compile-time diagnostics](DIAGNOSTICS.md))
 - 🔓 **Parallel-safe fixtures** - A shared `TestBedFixture` builds exactly one container even under xUnit.net v4's `ParallelMode.All`
 - 🪢 **xUnit.net v4 lifecycle hooks** - Fixtures can implement `INotifyTestClassLifecycleAsync` and friends for per-class setup
 - ⚡ **Async fixture initialization** - Override `InitializeAsyncCore` for async setup that completes before the container is built
@@ -363,9 +364,11 @@ protected T? GetKeyedService<T>(string key)
 
 - **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
 - **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
-  A property without one is skipped silently, even with `Required = true`.
+  A property without one is skipped, even with `Required = true` (`XUDI1001`).
 - **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
-  `TestBed<TFixture>` the attribute is ignored and the property is never set.
+  `TestBed<TFixture>` the attribute is ignored and the property is never set (`XUDI1002`).
+
+From 11.1 the package's analyzers report the last two while you type. See [Compile-time diagnostics](DIAGNOSTICS.md).
 
 <a id="benefits-of-constructor-dependency-injection"></a>
 
@@ -727,6 +730,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 * **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
+* **Compile-time diagnostics**: See `InjectDiagnosticsTests.cs` for the forms of `[Inject]` that the analyzers accept, and [Compile-time diagnostics](DIAGNOSTICS.md) for every rule
 * **Test output from services**: See `TestContextAccessorTests.cs` for a service that takes `ITestContextAccessor`
 
 🏢 [Digital Silo](https://digitalsilo.io/)'s unit tests and integration tests are using this library in production.

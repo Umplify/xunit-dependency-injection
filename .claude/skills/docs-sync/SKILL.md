@@ -16,6 +16,7 @@ documentation quietly wrong for NuGet consumers.
 | `README.md` | Quick start, the three injection approaches, keyed services, configuration, async disposal, test ordering |
 | `Examples.md` | Long-form worked examples for each feature |
 | `CONSTRUCTOR_INJECTION.md` | The factory / constructor-injection approach |
+| `DIAGNOSTICS.md` | Every analyzer rule. The rules' help links point to its `xudi…` anchors, so keep those |
 | `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` | The runnable counterpart of every snippet |
 
 ## What to check

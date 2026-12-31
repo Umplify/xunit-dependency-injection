@@ -6,3 +6,7 @@ updates:
     interval: daily
     time: "10:00"
   open-pull-requests-limit: 10
+  ignore:
+  # The oldest compiler that can run our analyzers, see Directory.Packages.props. Raise it on purpose only.
+  - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+  - dependency-name: "Microsoft.CodeAnalysis.CSharp.Workspaces"

@@ -40,6 +40,9 @@ Group under `### Added` / `### Changed` / `### Fixed` / `### Breaking Changes`.
 A major bump **must** also carry a `### Migration Guide` section - see the `10.0.0`
 entry for the shape to copy.
 
+If `analyzers/Xunit.Microsoft.DependencyInjection.Analyzers/AnalyzerReleases.Unshipped.md` lists rules, move
+them to `AnalyzerReleases.Shipped.md` under a `## Release MAJOR.MINOR.PATCH` heading.
+
 ## 3. Do not touch the historical compatibility notes
 
 `README.md` contains xUnit-version guidance that is history, not the current version:
@@ -55,6 +58,7 @@ These stay as they are. Only bump the copy-paste `PackageReference` sample.
 ```bash
 dotnet build src/Xunit.Microsoft.DependencyInjection.sln -c Release
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests -c Release
+dotnet test tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests -c Release
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests -c Release
 dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj -c Release \
   /p:Version=<NEW_VERSION> -o /tmp/pack-check
@@ -67,6 +71,8 @@ except `CHANGELOG.md`:
 grep -rn "<OLD_VERSION>" --include="*.csproj" --include="*.yml" --include="*.md" . \
   | grep -v CHANGELOG.md
 ```
+
+The `.nupkg` must contain `analyzers/dotnet/cs/Xunit.Microsoft.DependencyInjection.Analyzers.dll`.
 
 Report the pack output (`.nupkg` + `.snupkg`) and the grep result before handing back.
 The release itself is published by `azure-pipelines.yml` on a tag push - do not push

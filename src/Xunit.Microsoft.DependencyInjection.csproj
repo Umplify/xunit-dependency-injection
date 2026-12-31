@@ -63,6 +63,14 @@
 	<!-- The XML documentation needs no entry here: pack puts it next to the assembly in each lib/<framework> folder -->
   </ItemGroup>
   <ItemGroup>
+    <!-- The analyzers ship inside this package. The reference only builds them first: they are not a dependency of
+         the library or of the package. -->
+    <ProjectReference Include="..\analyzers\Xunit.Microsoft.DependencyInjection.Analyzers\Xunit.Microsoft.DependencyInjection.Analyzers.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\analyzers\Xunit.Microsoft.DependencyInjection.Analyzers\bin\$(Configuration)\netstandard2.0\Xunit.Microsoft.DependencyInjection.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
     <Folder Include="Abstracts\" />
     <Folder Include="TestsOrder\" />
     <Folder Include="Attributes\" />

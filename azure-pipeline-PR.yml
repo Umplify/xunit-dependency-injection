@@ -34,6 +34,7 @@ steps:
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
     feedsToUse: 'select'
 - script: echo Started building the source code
@@ -44,6 +45,7 @@ steps:
     projects: |
       **/Xunit.Microsoft.DependencyInjection.csproj
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
     arguments: '--configuration $(BuildConfiguration)'
 
@@ -57,6 +59,7 @@ steps:
     command: 'test'
     projects: |
       **/tests/Xunit.Microsoft.DependencyInjection.Tests/Xunit.Microsoft.DependencyInjection.Tests.csproj
+      **/tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests.csproj
       **/examples/Xunit.Microsoft.DependencyInjection.ExampleTests/Xunit.Microsoft.DependencyInjection.ExampleTests.csproj
     arguments: '--configuration $(BuildConfiguration) --report-trx --results-directory $(Agent.TempDirectory)/TestResults'
     publishTestResults: false

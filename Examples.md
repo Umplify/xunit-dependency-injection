@@ -250,9 +250,11 @@ public class PropertyInjectionTests : TestBedWithDI<TestProjectFixture>
 
 - **`[Inject]` on a field.** The attribute applies to properties only, so this does not compile.
 - **A get-only property.** The property needs a setter (any accessibility, for example `private set`).
-  A property without one is skipped silently, even with `Required = true`.
+  A property without one is skipped, even with `Required = true` (`XUDI1001`).
 - **Deriving from `TestBed<TFixture>`.** Only `TestBedWithDI<TFixture>` processes `[Inject]`. With
-  `TestBed<TFixture>` the attribute is ignored and the property is never set.
+  `TestBed<TFixture>` the attribute is ignored and the property is never set (`XUDI1002`).
+
+From 11.1 the package's analyzers report the last two while you type. See [Compile-time diagnostics](DIAGNOSTICS.md).
 
 ### Benefits of Property Injection
 

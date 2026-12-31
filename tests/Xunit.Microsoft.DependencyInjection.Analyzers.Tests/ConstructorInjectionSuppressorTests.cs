@@ -1,0 +1,106 @@
+using System.Reflection;
+
+namespace Xunit.Microsoft.DependencyInjection.Analyzers.Tests;
+
+/// <summary>
+/// The suppressor against the real <c>xUnit1041</c>. If an update of xunit.analyzers changes the rule or where it
+/// is reported, these tests fail.
+/// </summary>
+public class ConstructorInjectionSuppressorTests
+{
+    /// <summary>Stands in for the attribute that #365 adds. Remove it when the library has the real one.</summary>
+    private const string SwitchAttribute = """
+        namespace Xunit.Microsoft.DependencyInjection.Attributes
+        {
+            [System.AttributeUsage(System.AttributeTargets.Assembly)]
+            public sealed class EnableConstructorInjectionAttribute : System.Attribute;
+        }
+        """;
+
+    private const string TurnedOn = "[assembly: Xunit.Microsoft.DependencyInjection.Attributes.EnableConstructorInjection]";
+
+    private const string TestClass = """
+        [assembly: Xunit.AssemblyFixture(typeof(AppFixture))]
+
+        public class TestClass(IService {|#0:service|}, AppFixture fixture, ITestOutputHelper output)
+        {
+            [Xunit.Fact] public void Test() { _ = (service, fixture, output); }
+        }
+        """;
+
+    [Fact]
+    public Task WhenConstructorInjectionIsOn_InjectedParameterIsSuppressed()
+        => VerifyAsync([SwitchAttribute, TurnedOn, TestClass], Warning(0).WithIsSuppressed(true));
+
+    [Fact]
+    public Task WhenTheAssemblyDoesNotTurnItOn_TheWarningStays()
+        => VerifyAsync([SwitchAttribute, TestClass], Warning(0).WithIsSuppressed(false));
+
+    /// <summary>The state of the library before #365.</summary>
+    [Fact]
+    public Task WhenTheAttributeDoesNotExist_TheWarningStays()
+        => VerifyAsync([TestClass], Warning(0).WithIsSuppressed(false));
+
+    [Fact]
+    public Task WhenAnUnrelatedAssemblyAttributeHasTheSameName_TheWarningStays() => VerifyAsync(
+        [
+            SwitchAttribute,
+            """
+            [assembly: Other.EnableConstructorInjection]
+            namespace Other { public class EnableConstructorInjectionAttribute : Attribute; }
+            """,
+            TestClass,
+        ],
+        Warning(0).WithIsSuppressed(false));
+
+    /// <summary>The container does not supply fixtures, so an undeclared one is a real mistake.</summary>
+    [Fact]
+    public Task UndeclaredFixture_KeepsTheWarning() => VerifyAsync(
+        [
+            SwitchAttribute,
+            TurnedOn,
+            """
+            public class DerivedFixture : AppFixture;
+
+            public class TestClass(AppFixture {|#0:direct|}, DerivedFixture {|#1:derived|}, TestBedFixture {|#2:itself|}, IService {|#3:service|})
+            {
+                [Xunit.Fact] public void Test() { _ = (direct, derived, itself, service); }
+            }
+            """,
+        ],
+        Warning(0).WithIsSuppressed(false),
+        Warning(1).WithIsSuppressed(false),
+        Warning(2).WithIsSuppressed(false),
+        Warning(3).WithIsSuppressed(true));
+
+    [Fact]
+    public Task OrdinaryConstructorWithAttributedParameter_IsSuppressed() => VerifyAsync(
+        [
+            SwitchAttribute,
+            TurnedOn,
+            """
+            public class TestClass
+            {
+                public TestClass([FromKeyedServices("key")] System.Collections.Generic.IEnumerable<IService> {|#0:services|}) { }
+
+                [Xunit.Fact] public void Test() { }
+            }
+            """,
+        ],
+        Warning(0).WithIsSuppressed(true));
+
+    private static Task VerifyAsync(string[] sources, params DiagnosticResult[] expected) => AnalyzerVerifier.VerifyAsync(
+        [CreateFixtureSourceAnalyzer(), new ConstructorInjectionSuppressor()],
+        [.. sources.Select((source, index) => ($"Test{index}.cs", source))],
+        expected);
+
+    private static DiagnosticResult Warning(int location)
+        => new DiagnosticResult("xUnit1041", DiagnosticSeverity.Warning).WithLocation(location);
+
+    // The project file copies xunit.analyzers.dll next to the tests.
+    private static DiagnosticAnalyzer CreateFixtureSourceAnalyzer()
+        => Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "xunit.analyzers.dll")).GetExportedTypes()
+            .Where(type => !type.IsAbstract && type.IsAssignableTo(typeof(DiagnosticAnalyzer)))
+            .Select(type => (DiagnosticAnalyzer)Activator.CreateInstance(type)!)
+            .Single(analyzer => analyzer.SupportedDiagnostics.Any(rule => rule.Id == "xUnit1041"));
+}
