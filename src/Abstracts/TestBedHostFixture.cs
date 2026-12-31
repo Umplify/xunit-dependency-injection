@@ -31,8 +31,8 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// </para>
 /// <para>
 /// In the default environment, <c>Development</c>, the container validates its registrations when it is built, and scoped
-/// services cannot be resolved from the root container. To use them in <see cref="InjectAttribute"/> properties, override
-/// <see cref="TestBedFixture.UsePerTestScope"/>. To change the validation, override
+/// services cannot be resolved from the root container. So that they work in <see cref="InjectAttribute"/> properties,
+/// <see cref="UsePerTestScope"/> is on. To change the validation, override
 /// <see cref="TestBedFixture.GetServiceProviderOptions"/>.
 /// </para>
 /// </remarks>
@@ -71,6 +71,15 @@ public abstract class TestBedHostFixture : TestBedFixture
 	/// Always <see langword="true"/>, because a host uses the standard order. It cannot be overridden.
 	/// </summary>
 	protected sealed override bool UseStandardConfigurationPrecedence => true;
+
+	/// <summary>
+	/// Whether each test gets its own service scope. Defaults to <see langword="true"/> here, unlike in other fixtures,
+	/// because the host does not resolve scoped services from its root container in <c>Development</c>.
+	/// </summary>
+	/// <remarks>
+	/// <see cref="TestBedFixture.UsePerTestScope"/> describes the scope. Preview: this may change in any 11.x release.
+	/// </remarks>
+	protected override bool UsePerTestScope => true;
 
 	/// <summary>
 	/// Override to configure the host as the application does, for example with its extension methods for

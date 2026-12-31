@@ -1128,9 +1128,6 @@ The fixture makes the same call. `AddServices` runs afterwards, so it can replac
 ```csharp
 public class CatalogHostFixture : TestBedHostFixture
 {
-    // The host validates scopes in Development, so [Inject] needs this for scoped services.
-    protected override bool UsePerTestScope => true;
-
     // The same call as in the application's Program.cs.
     protected override void ConfigureHost(IHostApplicationBuilder builder) => builder.AddCatalog();
 

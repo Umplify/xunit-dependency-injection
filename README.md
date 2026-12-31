@@ -167,7 +167,7 @@ protected virtual ValueTask InitializeAsyncCore();                    // async s
 protected virtual ValueTask DisposeAsyncCore();                       // async cleanup of fixture-owned resources; default: no-op
 protected virtual bool UseStandardConfigurationPrecedence { get; }    // json < user secrets < env (from 10.2); default: false
 protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation (from 10.2); default: null
-protected virtual bool UsePerTestScope { get; }                       // a service scope for each test (preview, from 11.1); default: false
+protected virtual bool UsePerTestScope { get; }                       // a service scope for each test (preview, from 11.1); default: false, in TestBedHostFixture true
 ```
 
 #### Validating the container
@@ -672,9 +672,6 @@ services that the application has:
 ```csharp
 public class MyHostFixture : TestBedHostFixture
 {
-    // The host validates scopes in Development, so [Inject] needs this for scoped services
-    protected override bool UsePerTestScope => true;
-
     // What the application does with its builder in Program.cs
     protected override void ConfigureHost(IHostApplicationBuilder builder) => builder.AddMyApplication();
 
@@ -698,10 +695,13 @@ service has `HostOptions.ShutdownTimeout` (30 seconds by default) to stop. If it
 5 seconds later with a `TimeoutException`.
 
 **Environment.** It is `Development` unless you override `EnvironmentName`. In `Development` the host checks all
-registrations when it builds the container, and does not resolve scoped services from the root container. An `[Inject]`
-property of a scoped service therefore stays `null`, or fails with `Required = true`, unless `UsePerTestScope` is on.
-Constructor injection and `GetScopedService<T>()` always use a scope. Override `GetServiceProviderOptions()` to change
-what is checked.
+registrations when it builds the container, and does not resolve scoped services from the root container. Override
+`GetServiceProviderOptions()` to change what is checked.
+
+**Scopes.** Unlike in other fixtures, [`UsePerTestScope`](#a-scope-for-each-test-preview) is `true` by default, so each
+test has its own scope for `[Inject]` properties and the `GetService<T>()` of `TestBedWithDI`. Methods called on the
+fixture itself, such as `_fixture.GetService<T>()`, use the root container, which refuses scoped services in
+`Development`. Use `_fixture.GetScopedService<T>(_testOutputHelper)` for those.
 
 **Configuration.** Each of these overrides the ones before it:
 

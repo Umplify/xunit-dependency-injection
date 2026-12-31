@@ -105,10 +105,9 @@ public class HostFixtureInATestRunTests
         public void Test() => _fixture.GetService<IHost>();
     }
 
+    /// <summary>Leaves <see cref="TestBedFixture.UsePerTestScope"/> alone, so that these tests also pin its default.</summary>
     internal class RecordingHostFixture : TestBedHostFixture
     {
-        protected override bool UsePerTestScope => true;
-
         protected override void AddServices(IServiceCollection services, IConfiguration configuration)
             => services.AddScoped<RecordedService>().AddHostedService<RunRecorder>();
 
