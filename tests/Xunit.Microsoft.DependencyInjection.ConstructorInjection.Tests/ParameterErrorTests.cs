@@ -161,4 +161,26 @@ public class ParameterErrorTests
         [Fact]
         public void Test() => Assert.NotNull(service);
     }
+
+    /// <summary>xUnit.net creates such a fixture when it is first asked for, which can be in the middle of a test.</summary>
+    [Fact]
+    public async Task GenericFixtureCreatedByATest_IsLeftToXunit()
+    {
+        var run = await InnerTestRun.RunAsync(typeof(AsksForAGenericFixture));
+
+        run.AssertPassed();
+    }
+
+    [Collection(CollectionWithAGenericFixtureThatNeedsAService<object>.Name)]
+    internal class AsksForAGenericFixture
+    {
+        [Fact]
+        public async Task Test()
+        {
+            var exception = await Assert.ThrowsAsync<TestPipelineException>(
+                async () => await TestContext.Current.GetFixture<GenericFixtureThatNeedsAService<string>>());
+
+            Assert.EndsWith("had one or more unresolved constructor arguments: IGreeter service", exception.Message);
+        }
+    }
 }

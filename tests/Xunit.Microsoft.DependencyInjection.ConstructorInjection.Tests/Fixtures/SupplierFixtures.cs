@@ -87,3 +87,14 @@ public class CollectionWithAGenericFixture<T> : ICollectionFixture<GenericFixtur
 {
     public const string Name = "Generic collection fixture";
 }
+
+public class GenericFixtureThatNeedsAService<T>(IGreeter service)
+{
+    public IGreeter Service { get; } = service;
+}
+
+[CollectionDefinition(Name)]
+public class CollectionWithAGenericFixtureThatNeedsAService<T> : ICollectionFixture<GenericFixtureThatNeedsAService<T>>
+{
+    public const string Name = "Generic collection fixture that needs a service";
+}

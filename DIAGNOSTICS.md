@@ -99,12 +99,18 @@ This is not a warning because the property can still get its value in another wa
 ## XUDISPR01: suppresses `xUnit1041` for injected constructor parameters
 
 xUnit.net's analyzer reports `xUnit1041` on a test class constructor parameter that has no fixture source. With
-constructor injection, planned in [#365](https://github.com/Umplify/xunit-dependency-injection/issues/365), the
-container supplies such parameters, so the warning is hidden. This applies only in an assembly that turns constructor
-injection on; everywhere else the suppressor does nothing.
+[constructor injection](README.md#constructor-injection-into-test-classes-preview), the container supplies such
+parameters, so the warning is hidden. This applies only in an assembly with `[assembly: EnableConstructorInjection]`;
+everywhere else the suppressor does nothing.
 
 The warning stays on parameters whose type derives from `TestBedFixture`. The container does not supply fixtures, so
 an undeclared one is a real mistake: declare it with `IClassFixture<T>`, a collection fixture or `AssemblyFixture`.
-An undeclared fixture of any other type looks like a service, so its warning is hidden too, and the test fails instead.
+
+Two other mistakes cannot be told from correct code at compile time, so the warning is hidden for them too. The test
+fails instead, with a message that names the parameter:
+
+- An undeclared fixture of any other type looks like a service.
+- A class may have no fixture derived from `TestBedFixture` at all, but its collection or an xUnit.net extension could
+  provide one.
 
 To see all `xUnit1041` warnings again, add `XUDISPR01` to `NoWarn` in the project file.

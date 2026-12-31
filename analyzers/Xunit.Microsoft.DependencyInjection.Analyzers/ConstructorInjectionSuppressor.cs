@@ -13,6 +13,9 @@ namespace Xunit.Microsoft.DependencyInjection.Analyzers;
 /// <remarks>
 /// The warning stays on parameters whose type derives from <c>TestBedFixture</c>: fixtures come from xUnit.net,
 /// not from the container, so a fixture that is not declared is a real mistake.
+/// Other mistakes are not recognized on purpose. A fixture of any other type looks like a service, and whether a class
+/// has a <c>TestBedFixture</c> can depend on its collection and on extensions of xUnit.net. A test with such a mistake
+/// fails with a message that explains it, but a warning on correct code would break builds.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ConstructorInjectionSuppressor : DiagnosticSuppressor
