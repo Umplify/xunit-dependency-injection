@@ -778,8 +778,9 @@ the application stops first, then `DisposeAsyncCore()` runs, then the container 
 start, the tests fail with the exception of its `Program`, and what has started is released.
 
 **Configuration.** The application keeps its own. The sources of the fixture (`ConfigurationBuilder`, then
-`GetTestAppSettings()`, then `AddUserSecrets(...)`) come after its files and right before the environment variables.
-Sources that `ConfigureWebHost` adds with `ConfigureAppConfiguration` override everything. All of them are added when the
+`GetTestAppSettings()`, then `AddUserSecrets(...)`) come right before the environment variables. They override the default
+files, such as `appsettings.json`, but not what `Program.cs` adds to its configuration itself. Sources that
+`ConfigureWebHost` adds with `ConfigureAppConfiguration` override everything. All of them are added when the
 application builds its host. For a value that `Program.cs` reads before that, such as
 `builder.Configuration["ConnectionString"]`, call `builder.UseSetting("ConnectionString", "...")` in `ConfigureWebHost`.
 
@@ -794,7 +795,8 @@ of a request: each request has its own, as always.
 - The configuration files are those of the application, in its project folder, and not those next to the test assembly.
 - The user secrets of the application are loaded in `Development`, because the application does that itself. To keep them
   out, use another environment, such as `Testing`.
-- Logging providers and an `IHostLifetime` that the application adds itself stay. Only the default ones are removed.
+- Of the logging providers that the application registers, those for the console, the debugger, event tracing and the
+  Windows event log are removed, and others stay. To get one of the four back, add it in `ConfigureWebHost`.
 - `GetServiceProviderOptions()` is called before the application has a configuration, so do not use `Configuration` there.
 
 Variables such as `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_CONTENTROOT` and their `DOTNET_` variants have no effect here
@@ -808,6 +810,10 @@ either.
   service can be called twice.
 - The container must be the default one, and a logging library that replaces `ILoggerFactory`, such as Serilog with
   `UseSerilog()`, does not write to the test output.
+- If the application registers an `IHostLifetime` of its own, its `Program` disposes the container as soon as the
+  application stops. `DisposeAsyncCore()` cannot use services then.
+- Hosted services cannot call `CreateClient()` while they start. The initialization fails with a message that says so.
+- The application always runs on `TestServer`. Kestrel, which browser tests need, is not supported.
 - Applications with a `CreateWebHostBuilder` method are not supported. `CreateHostBuilder` is.
 - There is no `WithWebHostBuilder`, which would start a second application that the fixture does not know. Derive another
   fixture for another configuration.

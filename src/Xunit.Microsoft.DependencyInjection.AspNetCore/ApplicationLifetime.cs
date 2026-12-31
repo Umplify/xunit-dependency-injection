@@ -12,7 +12,7 @@ internal sealed class ApplicationLifetime : IHostLifetime
 
 	private readonly TaskCompletionSource _mayStart = new(TaskCreationOptions.RunContinuationsAsynchronously);
 	private readonly TaskCompletionSource _mayEnd = new(TaskCreationOptions.RunContinuationsAsynchronously);
-	private volatile bool _keepFromEnding;
+	private CancellationToken _applicationStarted;
 
 	/// <summary>Whether the calling code is part of the <c>Program</c>, or was started by it.</summary>
 	public static bool IsInApplication
@@ -25,19 +25,22 @@ internal sealed class ApplicationLifetime : IHostLifetime
 	/// Until this is called, the <c>Program</c> waits after it has built its host. If it failed and disposed the host
 	/// before the factory listens, the factory would report that the host is disposed, and not why.
 	/// </summary>
-	public void LetProgramStart() => _mayStart.TrySetResult();
+	/// <param name="applicationStarted">
+	/// Once the application has started, the <c>Program</c> waits again after the application has stopped, until
+	/// <see cref="LetProgramEnd"/> is called. It would dispose the container next, while the factory, tests or the cleanup
+	/// of the fixture still use it. An application that does not start may end, because that is what the factory waits for.
+	/// </param>
+	public void LetProgramStart(CancellationToken applicationStarted)
+	{
+		_applicationStarted = applicationStarted;
+		_mayStart.TrySetResult();
+	}
 
 	/// <summary>Makes a <c>Program</c> that is still waiting to start fail, because the fixture cannot use it.</summary>
 	public void CancelProgram() => _mayStart.TrySetCanceled();
 
 	/// <summary>Blocks the <c>Program</c>. The limit is only for applications that ask for the server too early.</summary>
 	public void WaitUntilProgramMayStart() => _mayStart.Task.Wait(TimeSpan.FromSeconds(5));
-
-	/// <summary>
-	/// From now on, the <c>Program</c> waits after the application has stopped. It would dispose the container next, while
-	/// tests or the cleanup of the fixture still use it.
-	/// </summary>
-	public void KeepProgramFromEnding() => _keepFromEnding = true;
 
 	/// <summary>Lets the <c>Program</c> continue after its <c>Run</c> method.</summary>
 	public void LetProgramEnd() => _mayEnd.TrySetResult();
@@ -46,5 +49,5 @@ internal sealed class ApplicationLifetime : IHostLifetime
 
 	// The Program and the fixture both stop the host. Only the Program has to wait.
 	public Task StopAsync(CancellationToken cancellationToken)
-		=> _keepFromEnding && IsInApplication ? _mayEnd.Task : Task.CompletedTask;
+		=> _applicationStarted.IsCancellationRequested && IsInApplication ? _mayEnd.Task : Task.CompletedTask;
 }

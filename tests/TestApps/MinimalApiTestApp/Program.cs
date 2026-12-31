@@ -43,6 +43,11 @@ try
         await Task.Delay(Timeout.Infinite, aborted);
     });
 
+    if (mode == "StopWithoutStart")
+    {
+        await app.StopAsync();
+        return;
+    }
     if (mode != "NeverRun")
     {
         await app.RunAsync();

@@ -21,7 +21,8 @@ namespace Xunit.Microsoft.DependencyInjection.AspNetCore;
 /// </para>
 /// <para>
 /// The application keeps its own configuration, including its user secrets in <c>Development</c>. What the fixture adds
-/// comes right before the environment variables, so it overrides the files of the application:
+/// comes right before the environment variables, so it overrides the default files, such as <c>appsettings.json</c>, but
+/// not what the <c>Program</c> adds after its defaults:
 /// <see cref="TestBedFixture.ConfigurationBuilder"/>, the files of <see cref="TestBedFixture.GetTestAppSettings"/>, which
 /// are searched for next to the test assembly, and <see cref="TestBedFixture.AddUserSecrets"/>.
 /// </para>
@@ -40,12 +41,15 @@ namespace Xunit.Microsoft.DependencyInjection.AspNetCore;
 public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 	where TProgram : class
 {
+	// The factory keeps its clients in a list that is not safe to use in parallel.
 	private readonly Lock _clientsLock = new();
+	private bool _acceptsClients;
 	private ApplicationLifetime? _lifetime;
 	private Factory? _factory;
 	private IHost? _host;
 	private Exception? _configurationFailure;
 	private bool _applicationIsReleased;
+	private volatile bool _isReleasing;
 
 	/// <summary>
 	/// Initializes the fixture. The application starts later, in <see cref="InitializeAsync"/>.
@@ -92,16 +96,24 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 	/// <param name="options">
 	/// The base address, and whether the client follows redirects and handles cookies, which it does by default.
 	/// </param>
-	/// <exception cref="InvalidOperationException">The fixture has not been initialized.</exception>
-	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// The fixture has not been initialized, or the application is still starting, for example in a hosted service.
+	/// </exception>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed, or is being disposed.</exception>
 	public HttpClient CreateClient(WebApplicationFactoryClientOptions? options = null)
 	{
 		GetServiceProvider();
-		var factory = _factory ?? throw new ObjectDisposedException(GetType().FullName);
 		lock (_clientsLock)
 		{
-			return factory.CreateClient(options ?? factory.ClientOptions);
+			if (_acceptsClients && _factory is { } factory)
+			{
+				return factory.CreateClient(options ?? factory.ClientOptions);
+			}
 		}
+		ObjectDisposedException.ThrowIf(_isReleasing, this);
+		// The factory does not know the running application yet, and would start a second one.
+		throw new InvalidOperationException(
+			$"The application of {GetType().Name} has not started yet. Create clients after {nameof(InitializeAsync)}, and not in hosted services that are starting.");
 	}
 
 	/// <summary>
@@ -134,7 +146,8 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 	/// </summary>
 	/// <remarks>
 	/// To use services before the first test, for example to seed a database, override this method and call the base
-	/// method first. If you create the fixture yourself, call this method before you use the fixture.
+	/// method first. If you create the fixture yourself, call this method before you use the fixture. If the
+	/// <c>Program</c> of the application fails, its exception is thrown, whatever its type.
 	/// </remarks>
 	/// <exception cref="InvalidOperationException">
 	/// The fixture has been initialized already, or the application has not started.
@@ -158,6 +171,10 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 				ApplicationLifetime.IsInApplication = true;
 				_factory.StartServer();
 			});
+			lock (_clientsLock)
+			{
+				_acceptsClients = true;
+			}
 		}
 		catch (Exception exception)
 		{
@@ -193,12 +210,19 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 		};
 
 	internal override ValueTask StopAsync()
-		=> Cleanup.RunAllAsync(
+	{
+		_isReleasing = true;
+		lock (_clientsLock)
+		{
+			_acceptsClients = false;
+		}
+		return Cleanup.RunAllAsync(
 			[
 				// The clients and the server. The factory does not get hold of the host.
 				() => _factory?.DisposeAsync() ?? default,
 				() => _host is null ? default : TestHost.StopAsync(_host, GetType(), stopsItself: true),
 			]);
+	}
 
 	// Not on this thread, which may be the only one of a synchronization context that the steps would return to.
 	internal override void Stop() => Task.Run(() => StopAsync().AsTask()).GetAwaiter().GetResult();
@@ -232,7 +256,8 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 		var host = ReleaseHost();
 		try
 		{
-			Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider]);
+			// On another thread for the same reason as in Stop.
+			Task.Run(() => Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider])).GetAwaiter().GetResult();
 		}
 		finally
 		{
@@ -327,7 +352,7 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 			GetServiceProvider();
 			var applicationStarted = _host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted;
 			var started = _host.StartAsync(TestContext.Current.CancellationToken);
-			lifetime.LetProgramStart();
+			lifetime.LetProgramStart(applicationStarted);
 			started.GetAwaiter().GetResult();
 			if (!applicationStarted.IsCancellationRequested)
 			{
@@ -335,7 +360,6 @@ public abstract class TestBedWebApplicationFixture<TProgram> : TestBedFixture
 					$"The Program of {typeof(TProgram).Assembly.GetName().Name} has ended before the application started. If it catches exceptions, " +
 					"let it rethrow them to see the reason here.");
 			}
-			lifetime.KeepProgramFromEnding();
 			return new HostOfFixture(_host);
 		}
 		catch

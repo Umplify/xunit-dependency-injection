@@ -175,7 +175,8 @@ public abstract class TestBedHostFixture : TestBedFixture
 	internal override void DisposeServiceProvider()
 	{
 		var host = ReleaseHost();
-		Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider]);
+		// On another thread for the same reason as in Stop.
+		Task.Run(() => Cleanup.RunAll([() => host?.Dispose(), base.DisposeServiceProvider])).GetAwaiter().GetResult();
 	}
 
 	private IHost? ReleaseHost()

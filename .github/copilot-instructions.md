@@ -7,7 +7,7 @@ Xunit Dependency Injection is a .NET library that brings Microsoft's dependency 
 ## Working Effectively
 
 ### Prerequisites
-- .NET 11.0 SDK (the pipelines pin 11.0.100), which builds both target frameworks, `net10.0` and `net11.0`. Running the `net10.0` tests also needs the .NET 10 runtime. The repository includes `dotnet-install.sh` if you need to install it.
+- .NET 11.0 SDK (the pipelines pin 11.0.100), which builds both target frameworks, `net10.0` and `net11.0`. Running the `net10.0` tests also needs the .NET 10 runtime, including ASP.NET Core. The repository includes `dotnet-install.sh` if you need to install it.
 - The tests use xUnit v3 on Microsoft Testing Platform, which `global.json` opts in to. xUnit v2 APIs and VSTest switches such as `--filter` and `--logger` do not apply.
 
 ### Build and Test Commands
@@ -17,8 +17,11 @@ dotnet build src/Xunit.Microsoft.DependencyInjection.sln   # library, analyzers,
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests
 dotnet test tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests
 dotnet test tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests
+dotnet test tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
+dotnet test examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests
 dotnet pack src/Xunit.Microsoft.DependencyInjection.csproj --configuration Release
+dotnet pack src/Xunit.Microsoft.DependencyInjection.AspNetCore/Xunit.Microsoft.DependencyInjection.AspNetCore.csproj --configuration Release
 ```
 
 ### Code Quality and Formatting
@@ -90,11 +93,15 @@ After making any changes to the library code:
 - `src/` - Main library source code
   - `Abstracts/` - Base classes for fixtures (`TestBedFixture`, `TestBedFactoryFixture`) and test classes (`TestBed`, `TestBedWithDI`)
   - `Attributes/`, `Logging/`, `TestsOrder/`
+  - `Xunit.Microsoft.DependencyInjection.AspNetCore/` - The second package, with the fixture for ASP.NET Core applications. It uses internals of the main package
+  - `Directory.Build.props` - The version and the metadata of both packages
 - `analyzers/Xunit.Microsoft.DependencyInjection.Analyzers/` - Roslyn analyzers, packed into the library's package
 - `tests/Xunit.Microsoft.DependencyInjection.Tests/` - Unit tests of library behaviour
 - `tests/Xunit.Microsoft.DependencyInjection.Analyzers.Tests/` - Unit tests of the analyzers
 - `tests/Xunit.Microsoft.DependencyInjection.ConstructorInjection.Tests/` - Unit tests of constructor injection into test classes, in an assembly that turns it on
+- `tests/Xunit.Microsoft.DependencyInjection.AspNetCore.Tests/` - Unit tests of the second package, with the applications in `tests/TestApps/`
 - `examples/Xunit.Microsoft.DependencyInjection.ExampleTests/` - Working examples, one test class per feature, and the source of the documentation snippets
+- `examples/Xunit.Microsoft.DependencyInjection.AspNetCore.ExampleTests/` - The same for the second package. It tests `examples/ExampleWebApp/`
 - `README.md`, `Examples.md`, `CONSTRUCTOR_INJECTION.md` - Documentation of the public API
 - `azure-pipeline-PR.yml` - Azure Pipelines PR validation
 - `azure-pipelines.yml` - Azure Pipelines release; packs and pushes to nuget.org on a tag

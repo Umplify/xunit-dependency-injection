@@ -64,7 +64,8 @@ public class LifetimeTests
     [Fact]
     public async Task Dispose_DoesNotNeedTheThreadOfTheCaller()
     {
-        var fixture = await new ConfigurableFixture().StartAsync();
+        var fixture = await new ConfigurableFixture { Services = services => services.AddSingleton<SlowSingleton>() }.StartAsync();
+        Assert.NotNull(fixture.GetService<SlowSingleton>());
         var disposed = new TaskCompletionSource();
         var thread = new Thread(() =>
         {
@@ -77,6 +78,7 @@ public class LifetimeTests
         thread.Start();
 
         await disposed.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Contains("slow singleton disposed", fixture.Events.All);
     }
 
     /// <summary>
@@ -111,6 +113,7 @@ public class LifetimeTests
     [InlineData("SwallowFailAfterBuild", "If it catches exceptions, let it rethrow them")]
     [InlineData("SwallowFailInHostedService", "If it catches exceptions, let it rethrow them")]
     [InlineData("NeverRun", "has ended before the application started")]
+    [InlineData("StopWithoutStart", "has ended before the application started")]
     public async Task ApplicationEndsWithoutAnException_IsAnErrorToo(string mode, string message)
     {
         await using var fixture = new ConfigurableFixture { Mode = mode };
@@ -161,6 +164,68 @@ public class LifetimeTests
 
         Assert.Equal("The queue is gone.", exception.Message);
         Assert.Contains("worker disposed", fixture.Events.All);
+    }
+
+    /// <summary>
+    /// The application stops while the factory is still busy with the start. Many times, because the outcome depends on
+    /// which of them is faster.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BackgroundServiceFailsAtOnce_IsReported_AndTheContainerIsNotDisposedBefore(bool yields)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var fixture = new ConfigurableFixture { Services = services => services.AddHostedService(_ => new FailsAtOnce(yields)) };
+            var failures = new List<Exception?> { await Record.ExceptionAsync(() => fixture.StartAsync()) };
+            if (failures[0] is null)
+            {
+                await Task.Yield();
+                Assert.NotNull(fixture.GetService<IGreeter>());
+            }
+            failures.Add(await Record.ExceptionAsync(() => fixture.DisposeAsync().AsTask()));
+
+            Assert.Equal("The queue does not exist.", Assert.Single(failures, failure => failure is not null)!.Message);
+            Assert.Contains("worker disposed", fixture.Events.All);
+        }
+    }
+
+    /// <summary>The factory would start the application a second time.</summary>
+    [Fact]
+    public async Task ClientDuringTheStart_FailsWithAClearError()
+    {
+        ConfigurableFixture? fixture = null;
+        fixture = new ConfigurableFixture { Services = services => services.AddHostedService(_ => new RunsAtStart(() => fixture!.CreateClient())) };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => fixture.StartAsync().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("The application of ConfigurableFixture has not started yet.", exception.Message);
+        await fixture.DisposeAsync();
+    }
+
+    /// <summary>The factory reads its list of clients while it disposes them.</summary>
+    [Fact]
+    public async Task ClientsCreatedDuringTheDisposal_AreRefusedOrDisposed()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var fixture = await new ConfigurableFixture().StartAsync();
+            var clients = Enumerable.Range(0, 1_000).Select(_ => fixture.CreateClient()).ToList();
+            var creating = Task.Run(() =>
+            {
+                while (true)
+                {
+                    clients.Add(fixture.CreateClient());
+                }
+            }, TestContext.Current.CancellationToken);
+
+            await fixture.DisposeAsync();
+
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => creating);
+            Assert.All(clients, client => Assert.Throws<ObjectDisposedException>(() => client.Timeout = TimeSpan.FromSeconds(1)));
+        }
     }
 
     [Fact]
@@ -266,6 +331,39 @@ public class LifetimeTests
     private sealed class BlockedContext : SynchronizationContext
     {
         public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    private sealed class FailsAtOnce(bool yields) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            if (yields)
+            {
+                await Task.Yield();
+            }
+            throw new InvalidOperationException("The queue does not exist.");
+        }
+    }
+
+    private sealed class RunsAtStart(Action action) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>Continues on the synchronization context of the caller, if there is one.</summary>
+    private sealed class SlowSingleton(AppEvents events) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await Task.Delay(20);
+            events.Add("slow singleton disposed");
+        }
     }
 
     /// <summary>Like many services, it cannot be disposed synchronously.</summary>

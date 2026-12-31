@@ -56,7 +56,9 @@ public class HostFixtureLifetimeTests
     public async Task Dispose_DoesNotNeedTheThreadOfTheCaller()
     {
         var fixture = await ConfigurableHostFixture.StartAsync(services => services
+            .AddSingleton<SlowSingleton>()
             .AddHostedService(_ => new DelegateBackgroundService(token => Task.Delay(Timeout.Infinite, token))));
+        Assert.NotNull(fixture.GetService<SlowSingleton>());
         var disposed = new TaskCompletionSource();
         var thread = new Thread(() =>
         {
@@ -302,6 +304,12 @@ public class HostFixtureLifetimeTests
     private sealed class BlockedContext : SynchronizationContext
     {
         public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    /// <summary>Continues on the synchronization context of the caller, if there is one.</summary>
+    private sealed class SlowSingleton : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() => await Task.Delay(20);
     }
 
     private sealed class UsesTheHostAfterwardsFixture : TestBedHostFixture
