@@ -122,7 +122,8 @@ has the rules: what each parameter gets, which fixture supplies it, and the limi
   [generic host](#testing-an-application-built-on-the-generic-host), [ASP.NET Core](#testing-an-aspnet-core-application),
   [test order](#running-tests-in-order), [xUnit.net v4](#running-your-tests-on-xunitnet-v4),
   [objects that are not registered](#creating-objects-with-constructor-injection)
-- Migration: [from the locator pattern](#migrating-from-the-locator-pattern), [to 12.0](#migrating-to-120), [deprecated APIs](#deprecated-apis)
+- Migration: [from the locator pattern](#migrating-from-the-locator-pattern), [to 13.0](#migrating-to-130),
+  [to 12.0](#migrating-to-120)
 - Reference: [versions](#versions), [troubleshooting](#troubleshooting), [more documentation](#more-documentation)
 - [Appendix: older APIs](#appendix-older-apis)
 
@@ -441,15 +442,47 @@ that use this library: the setting in `global.json`, the switches of `dotnet tes
 
 ## Migrating from the locator pattern
 
-In older test classes each test asks the fixture for its services, with `_fixture.GetService<T>(_testOutputHelper)`. With
+In older test classes each test asks the fixture for its services, with `_fixture.GetService<T>()`. With
 `[Inject]` or constructor injection the class declares them once, and scoped services belong to the test. You can change
 one class at a time, and a class can use both.
 [MIGRATION.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#from-the-locator-pattern-to-injection)
 shows the steps, and what behaves differently afterwards.
 
+## Migrating to 13.0
+
+Version 13.0 removes the APIs that 12.0 [deprecated](#deprecated-apis). **Upgrade to 12.x first:** your code still compiles
+there, and its warnings name the replacement of each API. When they are gone, 13.0 needs no more changes.
+
+| Removed | Use instead |
+| ------- | ----------- |
+| `_fixture.GetServiceProvider(_testOutputHelper)` | `_fixture.GetServiceProvider()` |
+| `_fixture.GetService<T>(_testOutputHelper)` | `_fixture.GetService<T>()` |
+| `_fixture.GetKeyedService<T>("key", _testOutputHelper)` | `_fixture.GetKeyedService<T>("key")` |
+| `_fixture.GetScopedService<T>(_testOutputHelper)` | `_fixture.GetScopedService<T>()` |
+| `_fixture.GetAsyncScope(_testOutputHelper)` | `_fixture.GetAsyncScope()` |
+| `TestBedFactoryFixture` | [`TestBedFixture` and `ActivatorUtilities`](#replacing-testbedfactoryfixture) |
+
+What you see if your code still uses them:
+
+- The compiler reports `CS1501` for the methods, and `CS0246` for `TestBedFactoryFixture`.
+- A test library that was compiled against 12.x or earlier fails when the tests run, with a `MissingMethodException` or a
+  `TypeLoadException`. Change it in the same way, and compile it against 13.0.
+
+Logs still go to the output of the running test. The constructors of `TestBed` and `TestBedWithDI` that take an output helper
+stay. [MIGRATION.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#to-130) has the
+details.
+
+### Replacing `TestBedFactoryFixture`
+
+`TestBedFactoryFixture` created objects that are not registered, with `CreateTestInstance<T>()`. Derive the fixture from
+`TestBedFixture`, and [use `ActivatorUtilities`](#creating-objects-with-constructor-injection). The two differ in some cases:
+for example, `ActivatorUtilities` ignores `[FromKeyedService]`. Read
+[the list of differences](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#replacing-testbedfactoryfixture)
+before you change existing code.
+
 ## Migrating to 12.0
 
-Version 12.0 changes four defaults and [deprecates some APIs](#deprecated-apis). Nothing was removed, so your code still
+Version 12.0 changes four defaults and [deprecates some APIs](#deprecated-apis). It removes nothing, so your code still
 compiles, unless you treat warnings as errors. But tests that relied on the old defaults can fail. Each default has its own
 opt-out, which brings back what 11.x did.
 
@@ -465,12 +498,10 @@ The links lead to the symptoms, the fixes and the exact code of the opt-outs. To
 
 ### Deprecated APIs
 
-The methods of the fixture that take an `ITestOutputHelper`, and `TestBedFactoryFixture`, still work as they did, but they
-are planned to be removed in 13.0. The compiler reports warning `XUDI0001` where your code uses them. For the methods, leave
-the output helper out: `_fixture.GetService<T>()` instead of `_fixture.GetService<T>(_testOutputHelper)`. Logs still go to the
-output of the running test.
-[MIGRATION.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#deprecated-apis) lists every
-replacement, and how to silence only these warnings.
+Version 12.0 deprecated the methods of the fixture that take an `ITestOutputHelper`, and `TestBedFactoryFixture`. In 12.x they
+still work, and the compiler reports warning `XUDI0001` where your code uses them.
+[MIGRATION.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#deprecated-apis)
+describes how to silence only these warnings. [Version 13.0](#migrating-to-130) removes these APIs.
 
 ## Versions
 
@@ -495,6 +526,7 @@ If you use an older version of this library, this is when things were added:
 | 11.1.0 | Constructor injection, `UsePerTestScope`, analyzers, `ConfigureOutputLogger`, `ITestContextAccessor` |
 | 11.2.0 | `[ServiceData]`, `TestBedHostFixture`, the ASP.NET Core package, `GetScopedService<T>()` without an output helper |
 | 12.0.0 | The [new defaults](#migrating-to-120) |
+| 13.0.0 | Nothing. It [removes the deprecated APIs](#migrating-to-130) |
 
 xUnit.net has a [migration guide from v2 to v3](https://xunit.net/docs/getting-started/v3/migration).
 
@@ -502,6 +534,9 @@ xUnit.net has a [migration guide from v2 to v3](https://xunit.net/docs/getting-s
 
 **`dotnet test` fails with "Testing with VSTest target is no longer supported".** Add the `test` section to `global.json`, as
 described under [Installation](#installation).
+
+**`CS1501` or `CS0246` after upgrading to 13.0.** The deprecated APIs were removed. [Migrating to 13.0](#migrating-to-130) lists
+what to use instead.
 
 **Tests fail after upgrading to 12.0.** Four defaults have changed. [Migrating to 12.0](#migrating-to-120) lists the
 symptoms and the opt-outs.
@@ -532,7 +567,7 @@ needs. Raise or remove that reference. The packages that this library needs come
 - [HOST_FIXTURES.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/HOST_FIXTURES.md): the generic host and
   ASP.NET Core
 - [MIGRATION.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md): from the locator pattern, to
-  12.0, and from deprecated APIs
+  13.0, and to 12.0
 - [XUNIT_V4.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/XUNIT_V4.md): Microsoft Testing Platform,
   parallel tests, lifecycle hooks
 - [DIAGNOSTICS.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/DIAGNOSTICS.md): every analyzer rule
@@ -560,16 +595,7 @@ public class MinimalConstructorTestBedTests(TestProjectFixture fixture) : TestBe
 }
 ```
 
-This is supported and not deprecated. Only the methods with an output helper are. It has two disadvantages: a service that is
+This is still supported. It has two disadvantages: a service that is
 not registered is `null`, and the methods of the fixture use the root container, which refuses scoped services.
 [FIXTURES.md](https://github.com/Umplify/xunit-dependency-injection/blob/main/FIXTURES.md#getting-services-from-the-fixture)
 describes these methods. New test classes should [use injection](#migrating-from-the-locator-pattern).
-
-### Replacing `TestBedFactoryFixture`
-
-`TestBedFactoryFixture` creates objects that are not registered, with `CreateTestInstance<T>()`. It is
-[deprecated](#deprecated-apis). Derive the fixture from `TestBedFixture`, and
-[use `ActivatorUtilities`](#creating-objects-with-constructor-injection). The two differ in some cases: for example,
-`ActivatorUtilities` ignores `[FromKeyedService]`. Read
-[the list of differences](https://github.com/Umplify/xunit-dependency-injection/blob/main/MIGRATION.md#replacing-testbedfactoryfixture)
-before you change existing code.

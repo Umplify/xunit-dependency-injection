@@ -148,8 +148,8 @@ public class ConstructorInjectionTestBedTests(TestProjectFixture fixture, IScope
 have to be registered. Its constructor parameters come from the container, and from the arguments you pass. For test
 classes, use [constructor injection](#constructor-injection-into-test-classes-preview).
 
-`TestBedFactoryFixture.CreateTestInstance<T>`, which did this before, is deprecated.
-[MIGRATION.md](MIGRATION.md#replacing-testbedfactoryfixture) describes how to replace it.
+If you come from a version before 13.0,
+[MIGRATION.md](MIGRATION.md#replacing-testbedfactoryfixture) describes how to replace `CreateTestInstance<T>()`, which did this.
 
 ### Usage
 

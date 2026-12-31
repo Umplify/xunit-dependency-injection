@@ -157,7 +157,7 @@ See `ScopeValidationTests.cs` and `ServiceProviderOptionsTests.cs`.
 The scope of `GetScopedService<T>()` is disposed when the test that made the call has finished, after the cleanup of the test
 class. If no test was running, it is disposed with the fixture.
 
-These methods also have overloads that take an `ITestOutputHelper`. Those are [deprecated](MIGRATION.md#deprecated-apis).
+The overloads that take an `ITestOutputHelper` were [removed in 13.0](MIGRATION.md#to-130).
 
 If you create a fixture yourself, instead of letting xUnit.net do it, call `InitializeAsync()` if it needs that, and dispose
 it. After that its methods throw an `ObjectDisposedException`.

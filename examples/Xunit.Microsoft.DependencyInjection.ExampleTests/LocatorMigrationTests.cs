@@ -1,8 +1,5 @@
 namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 
-// The class before the migration uses overloads that are deprecated in 12.0.
-#pragma warning disable XUDI0001
-
 /// <summary>Before the migration: each test asks the fixture for its services.</summary>
 public class LocatorTests : TestBed<TestProjectFixture>
 {
@@ -14,7 +11,7 @@ public class LocatorTests : TestBed<TestProjectFixture>
     [Fact]
     public async Task AddsAndMultipliesByTheRate()
     {
-        var calculator = _fixture.GetService<ICalculator>(_testOutputHelper)!;
+        var calculator = _fixture.GetService<ICalculator>()!;
 
         Assert.Equal(30, await calculator.AddAsync(1, 2)); // (1 + 2) * the Rate of 10 in appsettings.json
     }
@@ -22,13 +19,11 @@ public class LocatorTests : TestBed<TestProjectFixture>
     [Fact]
     public void FindsTheCarMaker()
     {
-        var porsche = _fixture.GetKeyedService<ICarMaker>("Porsche", _testOutputHelper)!;
+        var porsche = _fixture.GetKeyedService<ICarMaker>("Porsche")!;
 
         Assert.Equal("Porsche", porsche.Manufacturer);
     }
 }
-
-#pragma warning restore XUDI0001
 
 /// <summary>After the migration to <c>[Inject]</c>: the class declares its services once.</summary>
 public class MigratedToInjectTests(TestProjectFixture fixture) : TestBedWithDI<TestProjectFixture>(fixture)

@@ -8,7 +8,7 @@ add no dependency to your project.
 | [XUDI1001](#xudi1001) | Warning | `[Inject]` on a property without a setter |
 | [XUDI1002](#xudi1002) | Info | `[Inject]` in a class that does not derive from `TestBedWithDI<TFixture>` |
 | [XUDI1003](#xudi1003) | Info | `[Inject]` that has no effect, on a property that may still work |
-| [XUDI0001](#xudi0001) | Warning | Use of an API that is deprecated and planned to be removed in 13.0. Reported by the compiler |
+| [XUDI0001](#xudi0001) | Warning | Use of an API that was removed in 13.0. Reported by the compiler, in 12.x only |
 | [XUDI0002](#xudi0002) | Error | Use of `[assembly: EnableConstructorInjection]`, which is a preview. Reported by the compiler |
 | [XUDISPR01](#xudispr01) | Suppressor | Hides `xUnit1041` on parameters that constructor injection supplies |
 
@@ -100,9 +100,10 @@ This is not a warning because the property can still get its value in another wa
 
 ## XUDI0001: deprecated API
 
-**Severity:** Warning, reported by the compiler
+**Severity:** Warning, reported by the compiler. Only 12.x reports it.
 
-These APIs are deprecated from 12.0. They still work as they did, and are planned to be removed in 13.0:
+Version 12.0 deprecated these APIs. They work in 12.x as they did before, and
+[version 13.0 removes them](MIGRATION.md#to-130):
 
 | Deprecated | Use instead |
 |------------|-------------|

@@ -827,6 +827,4 @@ public class KeyedServicesTests(ITestOutputHelper testOutputHelper, TestProjectF
 ```
 
 This is still supported. [MIGRATION.md](MIGRATION.md#from-the-locator-pattern-to-injection) shows how to change such classes to
-injection. The overloads that take an output helper, and `TestBedFactoryFixture`, are
-[deprecated](MIGRATION.md#deprecated-apis). They are only used in `DeprecatedApiTests.cs`, and in the class before its migration
-in `LocatorMigrationTests.cs`.
+injection, and `LocatorMigrationTests.cs` has the same class before and after.
