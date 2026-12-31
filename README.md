@@ -2,7 +2,7 @@
 ![Nuget](https://img.shields.io/nuget/v/Xunit.Microsoft.DependencyInjection)
 ![Nuget](https://img.shields.io/nuget/dt/Xunit.Microsoft.DependencyInjection)
 
-# Xunit Dependency Injection framework - .NET 11.0
+# Xunit Dependency Injection framework - .NET 10.0 and .NET 11.0
 
 Xunit does not support any built-in dependency injection features, therefore developers have to come up with a solution to recruit their favourite dependency injection framework in their tests.
 
@@ -15,7 +15,7 @@ This library brings **Microsoft's dependency injection container** to Xunit by l
 ## ✨ Key Features
 
 - 🎯 **Multiple injection patterns** - Choose the approach that fits your team's style
-- 🔑 **Keyed services support** - Full .NET 11.0 keyed services integration
+- 🔑 **Keyed services support** - Full .NET keyed services integration
 - ⚙️ **Configuration integration** - Support for `appsettings.json`, user secrets, and environment variables
 - 🧪 **Service lifetime management** - Transient, Scoped, and Singleton services work as expected
 - ♻️ **Async disposal support** - Container-managed `IAsyncDisposable` services are disposed asynchronously during fixture teardown
@@ -36,7 +36,7 @@ Also please check the [migration guide](https://xunit.net/docs/getting-started/v
 
 ## Important: .NET versions
 
-* For **.NET 10.0** use Xunit.Microsoft.DependencyInjection versions **10.x**
+* For **.NET 10.0** use Xunit.Microsoft.DependencyInjection versions **10.x**, or **11.1.0 and later** (11.0.x supports .NET 11.0 only)
 * For **.NET 11.0** use Xunit.Microsoft.DependencyInjection version **11.0.0 or later**
 
 ### Example on how to reference xunit.v3
@@ -54,7 +54,7 @@ Also please check the [migration guide](https://xunit.net/docs/getting-started/v
 ### Prerequisites
 
 Before you begin, ensure you have:
-- **.NET 11.0 SDK** installed on your development machine
+- **.NET 10.0 SDK** or later installed on your development machine
 - **Visual Studio 2022** or **Visual Studio Code** with C# extension
 - Basic understanding of dependency injection concepts
 - Familiarity with xUnit testing framework
@@ -238,7 +238,7 @@ public T? GetKeyedService<T>([DisallowNull] string key);
 public AsyncServiceScope GetAsyncScope();
 ```
 
-### Accessing the keyed wired up services in .NET 11.0
+### Accessing the keyed wired up services
 
 You can call the following method to access the keyed already-wired up services:
 
@@ -672,7 +672,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Traditional approach**: See examples using `TestBed<TFixture>` and `_fixture.GetService<T>(_testOutputHelper)`  
 * **Property injection**: See `PropertyInjectionTests.cs` for examples using `TestBedWithDI<TFixture>` with `[Inject]` attributes
 * **Factory pattern**: See `FactoryConstructorInjectionTests.cs` for experimental creation of service objects with constructor injection
-* **Keyed services**: See `KeyedServicesTests.cs` for .NET 11.0 keyed service examples
+* **Keyed services**: See `KeyedServicesTests.cs` for keyed service examples
 * **Configuration**: See `UserSecretTests.cs` for configuration and user secrets integration
 * **Async disposal**: See `AsyncDisposableTests.cs` and `Fixtures/AsyncDisposableFixture.cs` for async teardown of `IAsyncDisposable` services
 * **Advanced patterns**: See `AdvancedDependencyInjectionTests.cs` for `IOptions<T>`, `Func<T>`, and `Action<T>` examples

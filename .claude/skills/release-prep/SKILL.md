@@ -46,7 +46,7 @@ entry for the shape to copy.
 
 * "use versions **up to** 9.0.5" (xUnit v2)
 * "use versions **from** 9.1.0" (xUnit v3)
-* "For **.NET 10.0** use version **10.0.0 or later**"
+* "For **.NET 10.0** use versions **10.x**, or **11.1.0 and later**"
 
 These stay as they are. Only bump the copy-paste `PackageReference` sample.
 

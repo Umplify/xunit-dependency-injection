@@ -24,8 +24,9 @@ dotnet test tests/Xunit.Microsoft.DependencyInjection.Tests
 dotnet test examples/Xunit.Microsoft.DependencyInjection.ExampleTests
 ```
 
-Targets `net11.0` only, on **xUnit v3** (`xunit.v3.extensibility.core`). xUnit v2 APIs do
-not apply here.
+Targets `net10.0` and `net11.0` in one package, on **xUnit v3** (`xunit.v3.extensibility.core`).
+xUnit v2 APIs do not apply here. Building needs the .NET 11 SDK; running the `net10.0` tests also
+needs the .NET 10 runtime. `dotnet test` runs both frameworks; add `-f net10.0` for one.
 
 ## Conventions that are easy to get wrong
 
@@ -35,7 +36,8 @@ not apply here.
 - **`src/.editorconfig` uses tabs and CRLF.** Run `dotnet format` rather than formatting
   by hand; the `PostToolUse` hook in `.claude/settings.json` does this automatically.
 - **New dependencies go in `Directory.Packages.props`**, then a bare
-  `<PackageReference Include="..." />` in the csproj.
+  `<PackageReference Include="..." />` in the csproj. `Microsoft.Extensions.*` packages are
+  listed there once per framework: 10.0.x for `net10.0`, 11.0.x for `net11.0`.
 - **A feature is not done without an example test.** Add a test class under `examples/`
   following the existing one-class-per-feature pattern, and update the docs that quote it.
 - **The version number is hard-coded in three places** - the csproj and both Azure
