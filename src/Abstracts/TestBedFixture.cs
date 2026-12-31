@@ -54,7 +54,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <summary>
 	/// The combined configuration root composed of JSON files, user secrets (optional) and environment variables.
 	/// </summary>
-	public IConfigurationRoot? Configuration { get; private set; }
+	public IConfigurationRoot? Configuration { get; internal set; }
 
 	/// <summary>
 	/// The configuration builder used to assemble the <see cref="Configuration"/>.
@@ -87,25 +87,42 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			{
 				return _serviceProvider;
 			}
-			if (!_servicesAdded)
-			{
-				Configuration = GetConfigurationRoot();
-				// Before AddServices, so that invalid options fail without leaving services registered twice.
-				var outputLoggerOptions = new OutputLoggerOptions();
-				ConfigureOutputLogger(outputLoggerOptions);
-				AddServices(_services, Configuration);
-				_services.AddLogging(loggingBuilder => AddLoggingProvider(loggingBuilder, new OutputLoggerProvider(testOutputHelper, followCurrentTest: true, outputLoggerOptions)));
-				_services.AddOptions();
-				// Last, so that a registration made by the fixture wins.
-				_services.TryAddSingleton<ITestContextAccessor>(TestContextAccessor.Instance);
-				_servicesAdded = true;
-			}
-			_usePerTestScope = UsePerTestScope;
-			var serviceProviderOptions = GetServiceProviderOptions();
-			return _serviceProvider = serviceProviderOptions is null
-				? _services.BuildServiceProvider()
-				: _services.BuildServiceProvider(serviceProviderOptions);
+			return _serviceProvider = BuildServiceProvider(testOutputHelper);
 		}
+	}
+
+	/// <summary>
+	/// Creates the container. Called under a lock, until it succeeds once.
+	/// </summary>
+	internal virtual ServiceProvider BuildServiceProvider(ITestOutputHelper testOutputHelper)
+	{
+		if (!_servicesAdded)
+		{
+			Configuration = GetConfigurationRoot();
+			AddFixtureServices(_services, Configuration, testOutputHelper);
+			_servicesAdded = true;
+		}
+		var serviceProviderOptions = GetServiceProviderOptions();
+		return serviceProviderOptions is null
+			? _services.BuildServiceProvider()
+			: _services.BuildServiceProvider(serviceProviderOptions);
+	}
+
+	/// <summary>
+	/// Adds the services of the derived fixture and those that every fixture provides. Called once, when
+	/// <see cref="Configuration"/> is available.
+	/// </summary>
+	internal void AddFixtureServices(IServiceCollection services, IConfiguration configuration, ITestOutputHelper testOutputHelper)
+	{
+		// Before AddServices, so that invalid options fail without leaving services registered twice.
+		var outputLoggerOptions = new OutputLoggerOptions();
+		ConfigureOutputLogger(outputLoggerOptions);
+		AddServices(services, configuration);
+		services.AddLogging(loggingBuilder => AddLoggingProvider(loggingBuilder, new OutputLoggerProvider(testOutputHelper, followCurrentTest: true, outputLoggerOptions)));
+		services.AddOptions();
+		// Last, so that a registration made by the fixture wins.
+		services.TryAddSingleton<ITestContextAccessor>(TestContextAccessor.Instance);
+		_usePerTestScope = UsePerTestScope;
 	}
 
 	/// <summary>
@@ -219,7 +236,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		{
 			// Scoped services may use singletons while being disposed, so the root provider goes last.
 			// Dispose() is a step too, so a failure before it does not skip a derived fixture's Dispose(bool).
-			await Cleanup.RunAllAsync([DisposeAsyncCore, _testScopes.DisposeAllAsync, DisposeServiceProviderAsync, DisposeSynchronously]);
+			await Cleanup.RunAllAsync([StopAsync, DisposeAsyncCore, _testScopes.DisposeAllAsync, DisposeServiceProviderAsync, DisposeSynchronously]);
 			_disposedAsync = true;
 		}
 		GC.SuppressFinalize(this);
@@ -231,7 +248,17 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		return default;
 	}
 
-	private async ValueTask DisposeServiceProviderAsync()
+	/// <summary>
+	/// The first step of disposal, for whatever is still running and may use services or resources of the fixture.
+	/// Must do nothing if there is nothing left to stop.
+	/// </summary>
+	internal virtual ValueTask StopAsync() => default;
+
+	/// <summary>Synchronous counterpart of <see cref="StopAsync"/>.</summary>
+	internal virtual void Stop() { }
+
+	/// <summary>Disposes the container, and with it what owns the container.</summary>
+	internal virtual async ValueTask DisposeServiceProviderAsync()
 	{
 		if (_serviceProvider is not null)
 		{
@@ -239,6 +266,9 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			_serviceProvider = null;
 		}
 	}
+
+	/// <summary>Synchronous counterpart of <see cref="DisposeServiceProviderAsync"/>.</summary>
+	internal virtual void DisposeServiceProvider() => _serviceProvider?.Dispose();
 
 	// Implemented explicitly to keep these off the public surface of derived fixtures.
 	ValueTask INotifyTestLifecycleAsync.OnTestStartingAsync(IXunitTest test) => default;
@@ -417,9 +447,19 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	/// <returns>
 	/// The options to build the container with, or <see langword="null"/> (the default) to use the
-	/// container's defaults, under which neither validation is performed.
+	/// container's defaults, under which neither validation is performed. In a <see cref="TestBedHostFixture"/>,
+	/// <see langword="null"/> leaves the options to the host.
 	/// </returns>
 	protected virtual ServiceProviderOptions? GetServiceProviderOptions() => null;
+
+	/// <summary>Adds the files from <see cref="GetTestAppSettings"/>, without the entries that name no file.</summary>
+	internal void AddTestAppSettings(IConfigurationBuilder configurationBuilder)
+	{
+		foreach (var configurationFile in GetTestAppSettings().Where(appSetting => !string.IsNullOrEmpty(appSetting.Filename)))
+		{
+			configurationBuilder.AddJsonFile(configurationFile.Filename!, optional: configurationFile.IsOptional);
+		}
+	}
 
 	private IConfigurationRoot GetConfigurationRoot()
 	{
@@ -429,10 +469,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			// Same hook order as before 10.2: user secrets first, then the JSON files, then environment variables.
 			AddUserSecrets(ConfigurationBuilder);
 		}
-		foreach (var configurationFile in GetTestAppSettings().Where(appSetting => !string.IsNullOrEmpty(appSetting.Filename)))
-		{
-			ConfigurationBuilder.AddJsonFile(configurationFile.Filename!, optional: configurationFile.IsOptional);
-		}
+		AddTestAppSettings(ConfigurationBuilder);
 		if (useStandardPrecedence)
 		{
 			AddUserSecrets(ConfigurationBuilder);
@@ -451,7 +488,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			if (disposing)
 			{
 				// TODO: dispose managed state (managed objects)
-				Cleanup.RunAll([_testScopes.DisposeAll, () => _serviceProvider?.Dispose()]);
+				Cleanup.RunAll([Stop, _testScopes.DisposeAll, DisposeServiceProvider]);
 				_services.Clear();
 			}
 
