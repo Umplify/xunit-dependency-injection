@@ -125,6 +125,7 @@ public class FixtureDisposalTests
         var exception = Assert.Throws<ObjectDisposedException>(() => fixture.GetService<DisposableService>());
         Assert.Contains(nameof(DisposalTrackingFixture), exception.ObjectName);
         Assert.Throws<ObjectDisposedException>(() => fixture.GetScopedService<DisposableService>(TestContext.Current.TestOutputHelper!));
+        Assert.Throws<ObjectDisposedException>(() => fixture.GetScopedService<DisposableService>());
         Assert.Throws<ObjectDisposedException>(() => fixture.GetAsyncScope());
     }
 

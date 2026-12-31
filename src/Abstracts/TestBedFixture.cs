@@ -148,6 +148,16 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 		=> GetServiceProvider().GetKeyedService<T>(key);
 
 	/// <summary>
+	/// Resolves a scoped service of type <typeparamref name="T"/> from a new scope that stays alive until the
+	/// current test finishes, as <see cref="GetScopedService{T}(ITestOutputHelper)"/> does, without requiring a test
+	/// output helper.
+	/// </summary>
+	/// <returns>The service, or <see langword="null"/> if it is not registered.</returns>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
+	public T? GetScopedService<T>()
+		=> GetScopedService<T>(TestContext.Current.TestOutputHelper ?? NullTestOutputHelper.Instance);
+
+	/// <summary>
 	/// Creates and returns a new asynchronous service scope.
 	/// Caller is responsible for disposing the returned <see cref="AsyncServiceScope"/>.
 	/// </summary>

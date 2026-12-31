@@ -56,6 +56,19 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task Service_ResolvedWithoutAnOutputHelper_IsAliveUntilItsTestFinishes()
+    {
+        await using var fixture = new ScopedFixture();
+        var service = fixture.GetScopedService<DisposableService>()!;
+        Assert.NotSame(service, fixture.GetScopedService<DisposableService>());
+        Assert.Equal(0, service.DisposeCount);
+
+        await FinishTestAsync(fixture, CurrentTest);
+
+        Assert.Equal(1, service.DisposeCount);
+    }
+
+    [Fact]
     public async Task Service_IsNotDisposedAgainWithTheFixture()
     {
         var fixture = new ScopedFixture();

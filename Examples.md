@@ -265,8 +265,8 @@ public class CalculatorTests : TestBed<TestProjectFixture>
 - `_fixture.GetKeyedService<T>("key", _testOutputHelper)` - Gets a keyed service instance
 - `_fixture.GetAsyncScope(_testOutputHelper)` - Gets an async service scope
 
-From 10.2, each of these except `GetScopedService` also has an overload without the output helper,
-for example `_fixture.GetService<T>()`. The helper is taken from the running test. The examples are in
+From 10.2, each of these also has an overload without the output helper, for example `_fixture.GetService<T>()`.
+For `GetScopedService` it was added in 11.2. The helper is taken from the running test. The examples are in
 `MinimalConstructorTests.cs`.
 
 ## Property Injection (Recommended)

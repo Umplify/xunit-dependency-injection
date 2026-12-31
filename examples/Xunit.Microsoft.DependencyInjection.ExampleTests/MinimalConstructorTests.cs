@@ -21,6 +21,7 @@ public class MinimalConstructorTests(TestProjectFixture fixture) : TestBedWithDI
     {
         Assert.NotNull(_fixture.GetService<ICalculator>());
         Assert.IsType<Porsche>(_fixture.GetKeyedService<ICarMaker>("Porsche"));
+        Assert.NotNull(_fixture.GetScopedService<IScopedService>());
         Assert.Same(_fixture.GetServiceProvider(), _fixture.GetServiceProvider(_testOutputHelper));
 
         await using var scope = _fixture.GetAsyncScope();

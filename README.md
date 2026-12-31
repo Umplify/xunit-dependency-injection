@@ -270,6 +270,7 @@ public ServiceProvider GetServiceProvider();
 public T? GetService<T>();
 public T? GetKeyedService<T>([DisallowNull] string key);
 public AsyncServiceScope GetAsyncScope();
+public T? GetScopedService<T>();   // from 11.2
 ```
 
 ### Accessing the keyed wired up services
@@ -701,7 +702,7 @@ registrations when it builds the container, and does not resolve scoped services
 **Scopes.** Unlike in other fixtures, [`UsePerTestScope`](#a-scope-for-each-test-preview) is `true` by default, so each
 test has its own scope for `[Inject]` properties and the `GetService<T>()` of `TestBedWithDI`. Methods called on the
 fixture itself, such as `_fixture.GetService<T>()`, use the root container, which refuses scoped services in
-`Development`. Use `_fixture.GetScopedService<T>(_testOutputHelper)` for those.
+`Development`. Use `_fixture.GetScopedService<T>()` for those.
 
 **Configuration.** Each of these overrides the ones before it:
 
