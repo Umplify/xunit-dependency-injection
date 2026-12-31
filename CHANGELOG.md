@@ -24,6 +24,9 @@ Bug fix, no breaking changes.
   from being published (#350)
 
 ### Fixed
+- **A disposed fixture returned `null` services.** After `DisposeAsync()`, `GetService<T>()` and the other
+  resolution methods silently built a new, empty container. They now throw `ObjectDisposedException`, however
+  the fixture was disposed. Resolving services from `DisposeAsyncCore()` still works. (#384)
 - **`GetScopedService<T>` returned services that were already disposed.** It disposed its scope before
   returning, so a scoped `IDisposable` such as a `DbContext` could not be used. The scope now stays alive until
   the calling test has finished, including the test class's own cleanup, or until the fixture is disposed when

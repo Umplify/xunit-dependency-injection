@@ -21,6 +21,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	private readonly Lock _serviceProviderLock = new();
 	private readonly TestScopeTracker _testScopes = new();
 	private volatile ServiceProvider? _serviceProvider;
+	private volatile bool _disposed;
 	private bool _disposedValue;
 	private bool _disposedAsync;
 	private bool _servicesAdded;
@@ -54,8 +55,10 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// (for example under xUnit.net v4's <c>ParallelMode.All</c>) still builds exactly one container.
 	/// </remarks>
 	/// <param name="testOutputHelper">The test output helper used for logging.</param>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
 	public ServiceProvider GetServiceProvider(ITestOutputHelper testOutputHelper)
 	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
 		if (_serviceProvider is not null)
 		{
 			return _serviceProvider;
@@ -63,6 +66,8 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 
 		lock (_serviceProviderLock)
 		{
+			// Without this, a caller that was waiting while the fixture was disposed would build a new, empty container.
+			ObjectDisposedException.ThrowIf(_disposed, this);
 			if (_serviceProvider is not null)
 			{
 				return _serviceProvider;
@@ -87,6 +92,7 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// <see cref="GetServiceProvider(ITestOutputHelper)"/> does, without requiring a test output helper.
 	/// Loggers created by the container write to the output of whichever test is running when they log.
 	/// </summary>
+	/// <exception cref="ObjectDisposedException">The fixture has been disposed.</exception>
 	public ServiceProvider GetServiceProvider()
 		=> GetServiceProvider(TestContext.Current.TestOutputHelper ?? NullTestOutputHelper.Instance);
 
@@ -172,7 +178,15 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	public void Dispose()
 	{
 		// Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
-		Dispose(disposing: true);
+		try
+		{
+			Dispose(disposing: true);
+		}
+		finally
+		{
+			// Set last, so that nothing changes for cleanup code in derived fixtures.
+			_disposed = true;
+		}
 		GC.SuppressFinalize(this);
 	}
 
