@@ -26,7 +26,7 @@ Or in the project file, together with xUnit.net. An xUnit.net v3 test project is
 </PropertyGroup>
 <ItemGroup>
   <PackageReference Include="xunit.v3" Version="4.0.0" />
-  <PackageReference Include="Xunit.Microsoft.DependencyInjection" Version="11.2.0" />
+  <PackageReference Include="Xunit.Microsoft.DependencyInjection" Version="12.0.0" />
 </ItemGroup>
 ```
 

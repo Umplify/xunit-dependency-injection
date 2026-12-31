@@ -39,8 +39,14 @@ try
     app.MapGet("/wait", async (CancellationToken aborted) =>
     {
         events.Add("request started");
-        using var _ = aborted.Register(() => events.Add("request aborted"));
-        await Task.Delay(Timeout.Infinite, aborted);
+        try
+        {
+            await Task.Delay(Timeout.Infinite, aborted);
+        }
+        finally
+        {
+            events.Add("request aborted");
+        }
     });
 
     if (mode == "StopWithoutStart")
