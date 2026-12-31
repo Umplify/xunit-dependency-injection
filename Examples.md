@@ -15,6 +15,7 @@ This document provides comprehensive examples demonstrating all the ways to use 
 9. [Test Ordering](#test-ordering)
 10. [Asynchronous Fixture Initialization](#asynchronous-fixture-initialization)
 11. [xUnit.net v4 Features](#xunitnet-v4-features)
+12. [Logging to Test Output](#logging-to-test-output)
 
 ## Basic Setup
 
@@ -874,6 +875,55 @@ rows. Once disabled at one layer it cannot be re-enabled below it.
 Alongside the existing collection and case orderers, v4 adds `ITestClassOrderer` and `ITestMethodOrderer`,
 applied via `[TestClassOrderer<TOrderer>]` and `[TestMethodOrderer<TOrderer>]`. Ordering runs
 collection → class → method → case.
+
+## Logging to Test Output
+
+### Logger Options (11.1+)
+
+Override `ConfigureOutputLogger` to filter and format what the built-in logger writes
+(see `OutputLoggerOptionsTests.cs`):
+
+```csharp
+public class OutputLoggerOptionsFixture : TestBedFixture
+{
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration) { }
+
+    protected override void ConfigureOutputLogger(OutputLoggerOptions options)
+    {
+        options.MinimumLevel = LogLevel.Warning;
+        options.IncludeScopes = true;
+        options.IncludeCategory = false;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffK";
+    }
+}
+```
+
+```csharp
+var logger = _fixture.GetService<ILogger<OutputLoggerOptionsTests>>(_testOutputHelper)!;
+
+using (logger.BeginScope("order {OrderId}", 42))
+using (logger.BeginScope("payment"))
+{
+    logger.LogWarning("declined"); // Warning => order 42 => payment : declined :: <UTC time>
+}
+```
+
+`MinimumLevel` cannot show more than the container's logging filters let through; see the
+[logger options in the README](README.md#logger-options).
+
+### Writing from a Service (11.1+)
+
+`ITestContextAccessor` is registered by the fixture, so a service can write to the output of the test
+that is calling it (see `TestContextAccessorTests.cs`):
+
+```csharp
+public class OutputWritingGateway(ITestContextAccessor testContextAccessor)
+{
+    public void Charge(string orderId)
+        => testContextAccessor.Current.TestOutputHelper?.WriteLine($"charging {orderId}");
+}
+```
 
 ## Best Practices
 
