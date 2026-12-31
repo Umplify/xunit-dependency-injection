@@ -404,6 +404,53 @@ that uses it. Before 10.2 every log went to that first test's output, so later t
 output. An `OutputLoggerProvider` or `OutputLogger` that you construct yourself writes to the helper
 you give it.
 
+#### Logger options
+
+From 11.1, override `ConfigureOutputLogger` to configure the built-in logger. Without it, the output is
+the same as before.
+
+```csharp
+protected override void ConfigureOutputLogger(OutputLoggerOptions options)
+{
+    options.MinimumLevel = LogLevel.Warning;
+    options.IncludeScopes = true;
+    options.IncludeCategory = false;
+    options.UseUtcTimestamp = true;
+    options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffK";
+}
+```
+
+A line then looks like `Warning => order 42 => payment : declined :: 2026-12-31T09:30:00.000Z`.
+
+| Option | Default | Effect |
+|--------|---------|--------|
+| `MinimumLevel` | `Trace` | Messages below it are not written; `None` turns output off |
+| `IncludeScopes` | `false` | Writes active `BeginScope` scopes, outermost first |
+| `IncludeCategory` | `true` | Writes the logger's category name |
+| `UseUtcTimestamp` | `false` | Uses UTC instead of local time |
+| `TimestampFormat` | `null` | A `DateTime` format string, applied with the invariant culture. `null` uses the current culture's general format. An invalid string throws `ArgumentException` |
+
+The container's logging filters apply before these options, and their default minimum level is
+`Information`. To see `Debug` or `Trace` messages, also lower that level:
+
+```csharp
+protected override ILoggingBuilder AddLoggingProvider(ILoggingBuilder loggingBuilder, ILoggerProvider loggerProvider)
+    => base.AddLoggingProvider(loggingBuilder.SetMinimumLevel(LogLevel.Trace), loggerProvider);
+```
+
+#### Writing to the test output from your services
+
+From 11.1, the fixture registers xUnit.net's `ITestContextAccessor`, so an application service can reach
+the test that is running without any logging setup. A registration of your own takes its place.
+
+```csharp
+public class OutputWritingGateway(ITestContextAccessor testContextAccessor)
+{
+    public void Charge(string orderId)
+        => testContextAccessor.Current.TestOutputHelper?.WriteLine($"charging {orderId}");
+}
+```
+
 ### Preparing Xunit test classes
 
 Your Xunit test class must be derived from ```Xunit.Microsoft.DependencyInjection.Abstracts.TestBed<T>``` class where ```T``` should be your fixture class derived from ```TestBedFixture```.
@@ -679,6 +726,8 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **xUnit.net v4 lifecycle hooks**: See `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs` for a fixture that reacts to test class start and finish
 * **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
+* **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
+* **Test output from services**: See `TestContextAccessorTests.cs` for a service that takes `ITestContextAccessor`
 
 🏢 [Digital Silo](https://digitalsilo.io/)'s unit tests and integration tests are using this library in production.
 

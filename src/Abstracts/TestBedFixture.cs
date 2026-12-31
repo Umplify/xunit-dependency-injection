@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Diagnostics.CodeAnalysis;
 using Xunit.v3;
 
 namespace Xunit.Microsoft.DependencyInjection.Abstracts;
@@ -14,6 +15,10 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// <see cref="GetScopedService{T}(ITestOutputHelper)"/> when a test finishes. A derived fixture that
 /// implements that interface itself replaces this, and its scopes are released with the fixture instead;
 /// implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
+/// <para>
+/// The container has xUnit.net's <see cref="ITestContextAccessor"/> registered, so application services can
+/// reach the running test, for example to write to its output. A registration of your own takes its place.
+/// </para>
 /// </remarks>
 public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLifetime, INotifyTestLifecycleAsync
 {
@@ -75,9 +80,14 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 			if (!_servicesAdded)
 			{
 				Configuration = GetConfigurationRoot();
+				// Before AddServices, so that invalid options fail without leaving services registered twice.
+				var outputLoggerOptions = new OutputLoggerOptions();
+				ConfigureOutputLogger(outputLoggerOptions);
 				AddServices(_services, Configuration);
-				_services.AddLogging(loggingBuilder => AddLoggingProvider(loggingBuilder, new OutputLoggerProvider(testOutputHelper, followCurrentTest: true)));
+				_services.AddLogging(loggingBuilder => AddLoggingProvider(loggingBuilder, new OutputLoggerProvider(testOutputHelper, followCurrentTest: true, outputLoggerOptions)));
 				_services.AddOptions();
+				// Last, so that a registration made by the fixture wins.
+				_services.TryAddSingleton<ITestContextAccessor>(TestContextAccessor.Instance);
 				_servicesAdded = true;
 			}
 			var serviceProviderOptions = GetServiceProviderOptions();
@@ -256,6 +266,17 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </summary>
 	protected virtual ILoggingBuilder AddLoggingProvider(ILoggingBuilder loggingBuilder, ILoggerProvider loggerProvider)
 		=> loggingBuilder.AddProvider(loggerProvider);
+
+	/// <summary>
+	/// Override to configure the built-in test-output logger, for example its minimum level or timestamps.
+	/// The default leaves all options unchanged.
+	/// </summary>
+	/// <remarks>
+	/// Called once, when the container is built, after <see cref="Configuration"/> is available and before
+	/// <see cref="AddServices"/>. Changing the options afterwards has no effect.
+	/// </remarks>
+	/// <param name="options">The options to modify.</param>
+	protected virtual void ConfigureOutputLogger(OutputLoggerOptions options) { }
 
 	/// <summary>
 	/// Override to add user secrets to the provided configuration builder when needed.

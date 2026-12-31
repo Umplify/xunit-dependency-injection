@@ -1,4 +1,7 @@
-﻿namespace Xunit.Microsoft.DependencyInjection.Logging;
+﻿using System.Globalization;
+using System.Text;
+
+namespace Xunit.Microsoft.DependencyInjection.Logging;
 
 /// <summary>
 /// An <see cref="ILogger"/> implementation that writes log messages to the xUnit <see cref="ITestOutputHelper"/>.
@@ -8,12 +11,21 @@
 /// running when a message is logged (<see cref="TestContext.Current"/>), so a logger resolved from a
 /// container built during an earlier test still reports to the current one. Loggers created through
 /// the public constructors always write to the helper they were given.
+/// <para>
+/// Loggers created by the fixture also honour its <see cref="OutputLoggerOptions"/>; loggers created
+/// through the public constructors use the default options.
+/// </para>
 /// </remarks>
 public class OutputLogger : ILogger
 {
 	private readonly ITestOutputHelper _testOutputHelper;
 	private readonly string _categoryName;
 	private readonly bool _followCurrentTest;
+	private readonly OutputLoggerOptions _options = DefaultOptions;
+	private readonly OutputLoggerProvider? _provider;
+
+	// Shared by loggers that were not given options, so it must never be changed.
+	private static readonly OutputLoggerOptions DefaultOptions = new();
 
 	/// <summary>
 	/// Creates a logger that writes to <paramref name="testOutputHelper"/> under the given category name.
@@ -35,6 +47,16 @@ public class OutputLogger : ILogger
 	}
 
 	/// <summary>
+	/// Used by <see cref="OutputLoggerProvider"/>, which supplies the options and the scopes.
+	/// </summary>
+	internal OutputLogger(string categoryName, ITestOutputHelper testOutputHelper, bool followCurrentTest, OutputLoggerOptions? options, OutputLoggerProvider provider)
+		: this(categoryName, testOutputHelper, followCurrentTest)
+	{
+		_options = options ?? DefaultOptions;
+		_provider = provider;
+	}
+
+	/// <summary>
 	/// Creates a logger with the default category name "Tests".
 	/// </summary>
 	public OutputLogger(ITestOutputHelper testOutputHelper)
@@ -43,37 +65,59 @@ public class OutputLogger : ILogger
 	}
 
 	/// <summary>
-	/// Begins a logical operation scope. Returns a disposable that performs no action.
+	/// Begins a logical operation scope. The scope is recorded only by a logger created by a fixture whose
+	/// options set <see cref="OutputLoggerOptions.IncludeScopes"/>; otherwise the returned disposable does nothing.
 	/// </summary>
 	public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-		=> new NoOpDisposable();
+		=> _options.IncludeScopes && _provider is not null
+			? _provider.ScopeProvider.Push(state)
+			: new NoOpDisposable();
 
 	/// <summary>
-	/// Always returns true; all log levels are enabled for forwarding to test output.
+	/// Returns whether a message of the given level is written: it must not be below
+	/// <see cref="OutputLoggerOptions.MinimumLevel"/>, and <see cref="LogLevel.None"/> is never written.
 	/// </summary>
 	public bool IsEnabled(LogLevel logLevel)
-		=> true;
+		=> logLevel != LogLevel.None && logLevel >= _options.MinimumLevel;
 
 	/// <inheritdoc />
 	public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception, string> formatter)
 	{
+		if (!IsEnabled(logLevel))
+		{
+			return;
+		}
 		var testOutputHelper = _followCurrentTest
 			? TestContext.Current.TestOutputHelper ?? _testOutputHelper
 			: _testOutputHelper;
 		try
 		{
-			if (exception is not null)
-			{
-				testOutputHelper.WriteLine($"{logLevel} - Category: {_categoryName} : {formatter(state, exception)} :: {DateTime.Now}");
-			}
-			else
-			{
-				testOutputHelper.WriteLine($"{logLevel} - Category: {_categoryName} : {state} :: {DateTime.Now}");
-			}
+			object? message = exception is not null ? formatter(state, exception) : state;
+			var category = _options.IncludeCategory ? $" - Category: {_categoryName}" : string.Empty;
+			testOutputHelper.WriteLine($"{logLevel}{category}{FormatScopes()} : {message} :: {FormatTimestamp()}");
 		}
 		catch
 		{
 			//Ignore
 		}
+	}
+
+	private string FormatScopes()
+	{
+		if (!_options.IncludeScopes || _provider is null)
+		{
+			return string.Empty;
+		}
+		var scopes = new StringBuilder();
+		_provider.ScopeProvider.ForEachScope(static (scope, builder) => builder.Append(" => ").Append(scope), scopes);
+		return scopes.ToString();
+	}
+
+	private string FormatTimestamp()
+	{
+		var now = _options.UseUtcTimestamp ? DateTime.UtcNow : DateTime.Now;
+		return _options.TimestampFormat is { } format
+			? now.ToString(format, CultureInfo.InvariantCulture)
+			: now.ToString(CultureInfo.CurrentCulture);
 	}
 }
