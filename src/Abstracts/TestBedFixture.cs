@@ -11,10 +11,12 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 /// via <see cref="GetTestAppSettings"/>.
 /// </summary>
 /// <remarks>
-/// The fixture implements <see cref="INotifyTestLifecycleAsync"/> to release the scopes created by
-/// <see cref="GetScopedService{T}(ITestOutputHelper)"/> when a test finishes. A derived fixture that
-/// implements that interface itself replaces this, and its scopes are released with the fixture instead;
-/// implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
+/// The fixture implements <see cref="INotifyTestLifecycleAsync"/> to release the scopes of a test, those created by
+/// <see cref="GetScopedService{T}(ITestOutputHelper)"/> and <see cref="UsePerTestScope"/>, when the test finishes.
+/// A derived fixture that implements that interface itself replaces this, and <see cref="TestBed{TFixture}.DisposeAsync"/>
+/// releases the scopes instead. If that does not run either, because the test class has another base class or because its
+/// constructor or <c>InitializeAsync</c> threw, the scopes are released with the fixture.
+/// Implement <see cref="INotifyTestLifecycle"/> to observe tests without that effect.
 /// <para>
 /// The container has xUnit.net's <see cref="ITestContextAccessor"/> registered, so application services can
 /// reach the running test, for example to write to its output. A registration of your own takes its place.
@@ -233,7 +235,34 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 
 	// xUnit.net calls this after it has disposed the test class instance.
 	ValueTask INotifyTestLifecycleAsync.OnTestFinishedAsync(IXunitTest test)
-		=> _testScopes.DisposeTestScopesAsync(test.UniqueID);
+		=> ReleaseTestScopesAsync(test.UniqueID);
+
+	/// <summary>
+	/// Whether a derived fixture has replaced the hook above, so that nothing tells this class that a test finished.
+	/// </summary>
+	internal bool TestFinishedHookIsReplaced
+	{
+		get
+		{
+			var hooks = GetType().GetInterfaceMap(typeof(INotifyTestLifecycleAsync));
+			var index = Array.FindIndex(hooks.InterfaceMethods, method => method.Name == nameof(INotifyTestLifecycleAsync.OnTestFinishedAsync));
+			return hooks.TargetMethods[index].DeclaringType != typeof(TestBedFixture);
+		}
+	}
+
+	/// <summary>
+	/// Disposes the scopes that belong to a test. Safe to call more than once: only the first call has an effect.
+	/// </summary>
+	internal ValueTask ReleaseTestScopesAsync(string testId) => _testScopes.DisposeTestScopesAsync(testId);
+
+	/// <summary>
+	/// The services of the scope that a test shares, or <see langword="null"/> if <see cref="UsePerTestScope"/>
+	/// is off and the root provider is to be used.
+	/// </summary>
+	internal IServiceProvider? GetTestScope(string testId, ITestOutputHelper testOutputHelper)
+		=> UsePerTestScope
+			? _testScopes.GetOrCreateSharedScope(testId, GetServiceProvider(testOutputHelper)).ServiceProvider
+			: null;
 
 	/// <summary>
 	/// Adds services to the service collection. Called once before building the provider.
@@ -301,6 +330,26 @@ public abstract class TestBedFixture : IDisposable, IAsyncDisposable, IAsyncLife
 	/// </para>
 	/// </remarks>
 	protected virtual bool UseStandardConfigurationPrecedence => false;
+
+	/// <summary>
+	/// Override and return <see langword="true"/> to give each test its own service scope. <see cref="InjectAttribute"/>
+	/// properties and the <c>GetService</c>, <c>GetKeyedService</c> and <c>ResolveService</c> helpers of
+	/// <see cref="TestBedWithDI{TFixture}"/> then resolve from that scope, which is released after the test class
+	/// has been disposed.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// Defaults to <see langword="false"/> in 11.x: those members resolve from the root container, so scoped services
+	/// are shared by every test that uses the fixture. The default is planned to become <see langword="true"/> in
+	/// version 12.0.
+	/// </para>
+	/// <para>
+	/// Each row of a theory is a test of its own. Methods called on the fixture itself are not affected, and
+	/// <c>GetScopedService</c> still creates a new scope for every call.
+	/// </para>
+	/// <para>Preview: this may change in any 11.x release.</para>
+	/// </remarks>
+	protected virtual bool UsePerTestScope => false;
 
 	/// <summary>
 	/// Override to supply the <see cref="ServiceProviderOptions"/> used when the container is built,

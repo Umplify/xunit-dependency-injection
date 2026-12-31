@@ -73,14 +73,32 @@ public class TestBed<TFixture>(ITestOutputHelper testOutputHelper, TFixture fixt
 	/// <summary>
 	/// Asynchronously disposes resources. Calls <see cref="DisposeAsyncCore"/> once.
 	/// </summary>
+	/// <remarks>
+	/// If the fixture has replaced the hook with which <see cref="TestBedFixture"/> releases the service scopes of a
+	/// test, this releases them as its last step.
+	/// </remarks>
 	public async ValueTask DisposeAsync()
 	{
 		if (!_disposedAsync)
 		{
-			await DisposeAsyncCore();
+			await Cleanup.RunAllAsync([DisposeAsyncCore, ReleaseScopesOfTheTestAsync]);
 			GC.SuppressFinalize(this);
 			_disposedAsync = true;
 		}
+	}
+
+	/// <summary>
+	/// Normally the fixture releases the scopes of a test, once xUnit.net has disposed the test class. If a derived
+	/// fixture has replaced the hook for that, this is the last chance to release them with the test.
+	/// </summary>
+	private ValueTask ReleaseScopesOfTheTestAsync()
+	{
+		var context = TestContext.Current;
+		// A test can create and dispose other test beds itself, and still needs its scopes afterwards.
+		var isTheTestClass = ReferenceEquals(context.TestClassInstance, this);
+		return isTheTestClass && context.Test is { } test && _fixture is TestBedFixture { TestFinishedHookIsReplaced: true } fixture
+			? fixture.ReleaseTestScopesAsync(test.UniqueID)
+			: default;
 	}
 
 	/// <summary>

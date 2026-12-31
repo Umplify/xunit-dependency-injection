@@ -120,6 +120,10 @@ protected T? GetKeyedService<T>(string key)
 
 `GetScopedService<T>()` resolves from a new scope on every call; the scope is disposed when the test finishes.
 
+`[Inject]` properties and the other two methods use the fixture's root container, so tests share scoped services.
+From 11.1 a fixture can override `UsePerTestScope` (preview) to give each test its own scope. See
+[A scope for each test](README.md#a-scope-for-each-test-preview).
+
 ```csharp
 [Theory]
 [InlineData(10, 20)]

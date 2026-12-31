@@ -10,6 +10,13 @@ namespace Xunit.Microsoft.DependencyInjection.Abstracts;
 public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	where TFixture : TestBedFixture
 {
+	// Taken when the instance is created, because it can be asked for services by code that runs without the context
+	// of the test, for example a callback from a test server.
+	private readonly string _testId = TestScopeTracker.CurrentTestId;
+
+	// Kept, so that using it after the test has finished fails instead of creating a scope that nobody releases.
+	private IServiceProvider? _testScope;
+
 	/// <summary>
 	/// Initializes the test bed and performs property injection for properties marked with <see cref="InjectAttribute"/>.
 	/// </summary>
@@ -109,16 +116,21 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 			$"{target}: {service} is not registered in {typeof(TFixture).Name}.");
 	}
 
+	/// <summary>The scope of the test if the fixture gives it one, otherwise the fixture's root provider.</summary>
+	private IServiceProvider GetServices()
+		=> (_testScope ??= _fixture.GetTestScope(_testId, _testOutputHelper)) ?? _fixture.GetServiceProvider(_testOutputHelper);
+
 	private object? ResolveServiceCore(Type serviceType, string? key)
 	{
-		var serviceProvider = _fixture.GetServiceProvider(_testOutputHelper);
+		var serviceProvider = GetServices();
 		return string.IsNullOrEmpty(key)
 			? serviceProvider.GetService(serviceType)
 			: ((IKeyedServiceProvider)serviceProvider).GetKeyedService(serviceType, key);
 	}
 
 	/// <summary>
-	/// Resolves a service from the fixture's service provider
+	/// Resolves a service from the fixture's service provider, or from the scope of the test if the fixture sets
+	/// <see cref="TestBedFixture.UsePerTestScope"/>.
 	/// </summary>
 	/// <param name="serviceType">The type of service to resolve</param>
 	/// <param name="key">Optional key for keyed services</param>
@@ -137,14 +149,12 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	}
 
 	/// <summary>
-	/// Resolves a service of type T from the fixture's service provider
+	/// Resolves a service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope of
+	/// the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/>.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <returns>The resolved service instance</returns>
-	/// <summary>
-	/// Convenience helper to resolve a service of type <typeparamref name="T"/>.
-	/// </summary>
-	protected T? GetService<T>() => _fixture.GetService<T>(_testOutputHelper);
+	protected T? GetService<T>() => GetServices().GetService<T>();
 
 	/// <summary>
 	/// Convenience helper to resolve a scoped service of type <typeparamref name="T"/> from a new scope that
@@ -155,10 +165,11 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	protected T? GetScopedService<T>() => _fixture.GetScopedService<T>(_testOutputHelper);
 
 	/// <summary>
-	/// Resolves a keyed service of type T from the fixture's service provider
+	/// Resolves a keyed service of type <typeparamref name="T"/> from the fixture's service provider, or from the scope
+	/// of the test if the fixture sets <see cref="TestBedFixture.UsePerTestScope"/>.
 	/// </summary>
 	/// <typeparam name="T">The service type</typeparam>
 	/// <param name="key">The service key</param>
 	/// <returns>The resolved service instance</returns>
-	protected T? GetKeyedService<T>(string key) => _fixture.GetKeyedService<T>(key, _testOutputHelper);
+	protected T? GetKeyedService<T>(string key) => GetServices().GetKeyedService<T>(key);
 }

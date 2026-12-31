@@ -164,6 +164,7 @@ protected virtual ValueTask InitializeAsyncCore();                    // async s
 protected virtual ValueTask DisposeAsyncCore();                       // async cleanup of fixture-owned resources; default: no-op
 protected virtual bool UseStandardConfigurationPrecedence { get; }    // json < user secrets < env (from 10.2); default: false
 protected virtual ServiceProviderOptions? GetServiceProviderOptions(); // container validation (from 10.2); default: null
+protected virtual bool UsePerTestScope { get; }                       // a service scope for each test (preview, from 11.1); default: false
 ```
 
 #### Validating the container
@@ -179,7 +180,30 @@ protected override ServiceProviderOptions? GetServiceProviderOptions()
 ```
 
 With `ValidateScopes` on, resolve scoped services through a scope (`GetAsyncScope()`) rather than
-`GetService<T>()`. See `ServiceProviderOptionsTests.cs` in the examples project.
+`GetService<T>()`. See `ServiceProviderOptionsTests.cs` in the examples project. `[Inject]` cannot provide
+scoped services either, unless the fixture also gives [each test its own scope](#a-scope-for-each-test-preview).
+
+#### A scope for each test (preview)
+
+By default `[Inject]` properties come from the fixture's root container, so all tests that share the fixture
+also share its scoped services. From 11.1 a fixture can give each test its own service scope instead:
+
+```csharp
+protected override bool UsePerTestScope => true;
+```
+
+| Resolved through | Default | With `UsePerTestScope` |
+| ---------------- | ------- | ---------------------- |
+| `[Inject]`, and `GetService<T>()`, `GetKeyedService<T>()` and `ResolveService()` of `TestBedWithDI` | root container | the test's scope |
+| `GetScopedService<T>()` | a new scope per call | a new scope per call |
+| Any other method called on the fixture, such as `_fixture.GetService<T>()` | unchanged | unchanged |
+
+Everything injected into one test sees the same scoped instances, and the next test gets new ones. Each row of a
+theory is a test of its own. The scope is disposed after the test class has been disposed, so the test class can
+still use its services for cleanup. A service that fails to dispose fails the test.
+
+This is a preview: it may change in any 11.x release. It is planned to become the default in 12.0. See
+`PerTestScopeTests.cs` in the examples project.
 
 Use `DisposeAsyncCore()` to clean up fixture-owned resources (for example, files, sockets, or external clients created by the fixture). Service cleanup for dependencies resolved from the DI container is handled by the framework during async teardown.
 
@@ -604,7 +628,11 @@ instance is shared by every test that shares the fixture. Under `Collections` th
 never observe each other. Under `All` they run simultaneously, and any service that carries mutable state —
 counters, caches, collected output — will interleave across tests.
 
-If you want per-test state, resolve through a scope instead, which hands out a fresh instance per call:
+If you want per-test state, register the service as scoped and let the fixture give
+[each test its own scope](#a-scope-for-each-test-preview) (preview, from 11.1). `[Inject]` and `GetService<T>()`
+then provide instances that no other test sees.
+
+You can also resolve a single service through a new scope, which hands out a fresh instance per call:
 
 ```csharp
 var service = GetScopedService<IMyScopedService>();   // or _fixture.GetAsyncScope(_testOutputHelper)
@@ -652,8 +680,10 @@ Synchronous counterparts (`INotifyTestClassLifecycle`) and equivalents for the o
 example lives in `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs`.
 
 To observe individual tests, prefer `INotifyTestLifecycle`. `TestBedFixture` uses `INotifyTestLifecycleAsync` itself
-to dispose the scopes behind `GetScopedService<T>()`; a fixture that implements it again replaces that, and its
-scopes are then disposed with the fixture instead of after each test.
+to dispose the scopes behind `GetScopedService<T>()` and `UsePerTestScope`; a fixture that implements it again replaces
+that. From 11.1 the scopes are then disposed as the last step of `TestBed<TFixture>.DisposeAsync()`, still after each
+test. They last until the fixture is disposed only if that step does not run: the test class does not derive from
+`TestBed<TFixture>`, or its constructor or `InitializeAsync` throws.
 
 ### Other v4 additions worth knowing
 
@@ -731,6 +761,7 @@ public IConfigurationBuilder ConfigurationBuilder { get; private set; }
 * **Advanced patterns**: See `AdvancedDependencyInjectionTests.cs` for `IOptions<T>`, `Func<T>`, and `Action<T>` examples
 * **xUnit.net v4 lifecycle hooks**: See `Fixtures/LifecycleAwareFixture.cs` and `LifecycleNotificationTests.cs` for a fixture that reacts to test class start and finish
 * **Parallel-safe fixtures**: See [`ParallelFixtureAccessTests.cs`](https://github.com/Umplify/xunit-dependency-injection/blob/main/tests/Xunit.Microsoft.DependencyInjection.Tests/ParallelFixtureAccessTests.cs) for the concurrency guarantees of `TestBedFixture`
+* **Per-test scope (preview)**: See `PerTestScopeTests.cs` and `Fixtures/PerTestScopeFixture.cs` for scoped services that belong to one test
 * **Async initialization**: See `AsyncInitTests.cs` and `Fixtures/AsyncInitFixture.cs` for async fixture setup via `InitializeAsyncCore`
 * **Logger options**: See `OutputLoggerOptionsTests.cs` for minimum level, scopes and UTC timestamps
 * **Compile-time diagnostics**: See `InjectDiagnosticsTests.cs` for the forms of `[Inject]` that the analyzers accept, and [Compile-time diagnostics](DIAGNOSTICS.md) for every rule
@@ -763,7 +794,8 @@ Add the `test` section to `global.json` as described in
 
 #### Tests interfere with each other after enabling `ParallelMode.All`
 `[Inject]` resolves services from the fixture's root container, so stateful services are shared by every
-test using that fixture. Resolve through `GetScopedService<T>()` for per-test state, or disable
+test using that fixture. For per-test state, register them as scoped and set
+[`UsePerTestScope`](#a-scope-for-each-test-preview), or resolve through `GetScopedService<T>()`. Otherwise disable
 parallelization for the affected class with `[TestClass(DisableParallelization = true)]`. See
 [Full test parallelization](#full-test-parallelization).
 
