@@ -16,9 +16,6 @@ public abstract class ScopedServiceLifetimeInATestRunTests<TFixture> : TestBed<T
         : base(testOutputHelper, fixture)
         => _resolvedInConstructor = Resolve();
 
-    /// <summary>Whether scopes are released when their test finishes, rather than with the fixture.</summary>
-    protected virtual bool ReleasedWithTheTest => true;
-
     [Fact, TestOrder(1)]
     public async Task A_ServicesAreAliveInTheTest()
     {
@@ -37,7 +34,7 @@ public abstract class ScopedServiceLifetimeInATestRunTests<TFixture> : TestBed<T
 
         // Constructor, test method and DisposeAsync each resolved one.
         Assert.Equal(3, servicesOfEarlierTest.Length);
-        Assert.All(servicesOfEarlierTest, service => Assert.Equal(ReleasedWithTheTest ? 1 : 0, service.DisposeCount));
+        Assert.All(servicesOfEarlierTest, service => Assert.Equal(1, service.DisposeCount));
         Assert.Equal(0, _resolvedInConstructor.DisposeCount);
         AssertHooksRan();
     }
@@ -77,10 +74,22 @@ public class SyncTestHookFixtureRunTests(ITestOutputHelper testOutputHelper, Syn
     protected override void AssertHooksRan() => Assert.Single(_fixture.FinishedTests);
 }
 
+/// <summary>The fixture replaces the hook that releases the scopes, so the test class releases them instead.</summary>
 public class AsyncTestHookFixtureRunTests(ITestOutputHelper testOutputHelper, AsyncTestHookFixture fixture)
     : ScopedServiceLifetimeInATestRunTests<AsyncTestHookFixture>(testOutputHelper, fixture)
 {
-    protected override bool ReleasedWithTheTest => false;
-
     protected override void AssertHooksRan() => Assert.Single(_fixture.FinishedTests);
+}
+
+public class TestBedCreatedByATestTests(AsyncTestHookFixture fixture) : TestBed<AsyncTestHookFixture>(fixture)
+{
+    [Fact]
+    public async Task DisposingATestBedThatXunitDidNotCreate_KeepsTheScopesOfTheTest()
+    {
+        var service = _fixture.GetScopedService<DisposableService>(_testOutputHelper)!;
+
+        await new TestBed<AsyncTestHookFixture>(_testOutputHelper, _fixture).DisposeAsync();
+
+        Assert.Equal(0, service.DisposeCount);
+    }
 }

@@ -677,6 +677,40 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper, Scop
 
 To resolve several services from one scope, create it with `_fixture.GetAsyncScope()` and dispose it yourself.
 
+### A Scope for Each Test (11.1+, preview)
+
+A fixture that overrides `UsePerTestScope` gives each test its own scope. `[Inject]` properties and
+`GetService<T>()` then provide scoped services that belong to one test and are disposed after it
+(see `PerTestScopeTests.cs`):
+
+```csharp
+public class PerTestScopeFixture : TestBedFixture
+{
+    protected override bool UsePerTestScope => true;
+
+    protected override void AddServices(IServiceCollection services, IConfiguration configuration)
+        => services.AddScoped<DisposableScopedService>();
+}
+
+public class PerTestScopeTests(PerTestScopeFixture fixture) : TestBedWithDI<PerTestScopeFixture>(fixture)
+{
+    [Inject(Required = true)]
+    private DisposableScopedService Service { get; set; } = null!;
+
+    [Fact]
+    public void AllServicesOfATestComeFromTheSameScope()
+    {
+        Assert.Same(Service, GetService<DisposableScopedService>());
+
+        // Still asks for a new scope, for example to check with a fresh DbContext what another one has saved.
+        Assert.NotSame(Service, GetScopedService<DisposableScopedService>());
+    }
+}
+```
+
+Methods called on the fixture itself, such as `_fixture.GetService<T>()`, still use the root container. This is a
+preview and may change in any 11.x release. It is planned to become the default in 12.0.
+
 ### Singleton Services
 
 Same instance across entire application lifetime:
@@ -856,7 +890,8 @@ public void GetServiceProvider_ConcurrentFirstAccess_BuildsSingleProvider()
 
 What the library cannot make safe for you is shared *state*. `[Inject]` and `GetService<T>()` resolve from the
 fixture's root container, so a stateful service is shared by every test using that fixture and those tests now
-run at the same time. Either resolve per-test state through a scope:
+run at the same time. Either give [each test its own scope](#a-scope-for-each-test-111-preview), or resolve
+per-test state through a new one:
 
 ```csharp
 var scoped = GetScopedService<IScopedService>();   // fresh instance per call, disposed when the test finishes

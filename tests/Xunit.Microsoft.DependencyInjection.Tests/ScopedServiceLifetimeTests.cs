@@ -228,9 +228,10 @@ public class ScopedServiceLifetimeTests(ITestOutputHelper testOutputHelper)
     /// <summary>
     /// Implementing the interface again replaces the base class's implementation, so the fixture no longer
     /// hears that a test finished. The user's hook must run, and the scope must not outlive the fixture.
+    /// A test class derived from <see cref="TestBed{TFixture}"/> releases it earlier; this one is not.
     /// </summary>
     [Fact]
-    public async Task FixtureReplacingTheTestHook_ReleasesScopesWithTheFixture()
+    public async Task FixtureReplacingTheTestHook_WithoutATestBed_ReleasesScopesWithTheFixture()
     {
         var fixture = new AsyncTestHookFixture();
         var service = fixture.GetScopedService<DisposableService>(testOutputHelper)!;
