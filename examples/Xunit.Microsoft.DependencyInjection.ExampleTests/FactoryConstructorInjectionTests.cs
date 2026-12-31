@@ -1,8 +1,8 @@
 namespace Xunit.Microsoft.DependencyInjection.ExampleTests;
 
 /// <summary>
-/// Example tests demonstrating factory-based constructor injection
-/// This approach allows for true constructor injection by creating instances via the fixture factory
+/// Example tests demonstrating factory-based constructor injection into service objects,
+/// which the fixture creates from its container. The test class itself is not created this way.
 /// </summary>
 public class FactoryConstructorInjectionTests : TestBed<FactoryTestProjectFixture>
 {
