@@ -83,6 +83,79 @@ public class InjectAttributeTests(ITestOutputHelper testOutputHelper, ServicesFi
         Assert.Contains("with key \"missing\"", exception.Message);
     }
 
+    [Fact]
+    public void PropertiesDeclaredOnABaseClass_AreInjectedRegardlessOfAccessibility()
+    {
+        var bed = new DerivedBed(testOutputHelper, fixture);
+
+        Assert.IsType<Greeter>(bed.PublicOnBase);
+        Assert.IsType<Greeter>(bed.PrivateSetterOnBase);
+        Assert.IsType<Greeter>(bed.ReadPrivateOnBase());
+        Assert.IsType<OtherGreeter>(bed.OnDerived);
+    }
+
+    [Fact]
+    public void OverriddenProperty_IsInjectedOnceUsingTheMostDerivedAttribute()
+    {
+        var bed = new DerivedBed(testOutputHelper, fixture);
+
+        Assert.IsType<OtherGreeter>(bed.Overridden);
+        Assert.Equal(1, bed.OverriddenSetCount);
+    }
+
+    [Fact]
+    public void RequiredPropertyWithPrivateSetterOnABaseClass_ThrowsWhenUnresolvable()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new DerivedFromRequired(testOutputHelper, fixture));
+
+        Assert.Contains("RequiredOnBase.Service", exception.Message);
+    }
+
+    private abstract class BaseBed(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
+        : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
+    {
+        [Inject] public IGreeter? PublicOnBase { get; set; }
+
+        [Inject] public IGreeter? PrivateSetterOnBase { get; private set; }
+
+        [Inject] private IGreeter? PrivateOnBase { get; set; }
+
+        [Inject("first")] public virtual IGreeter? Overridden { get; set; }
+
+        public IGreeter? ReadPrivateOnBase() => PrivateOnBase;
+    }
+
+    private sealed class DerivedBed(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
+        : BaseBed(testOutputHelper, fixture)
+    {
+        private IGreeter? _overridden;
+
+        [Inject("other")] public IGreeter? OnDerived { get; set; }
+
+        public int OverriddenSetCount { get; private set; }
+
+        [Inject("other")]
+        public override IGreeter? Overridden
+        {
+            get => _overridden;
+            set
+            {
+                _overridden = value;
+                OverriddenSetCount++;
+            }
+        }
+    }
+
+    private abstract class RequiredOnBase(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
+        : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
+    {
+        [Inject(Required = true)] public UnregisteredService? Service { get; private set; }
+    }
+
+    private sealed class DerivedFromRequired(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
+        : RequiredOnBase(testOutputHelper, fixture);
+
     private sealed class WritableProperties(ITestOutputHelper testOutputHelper, ServicesFixture fixture)
         : TestBedWithDI<ServicesFixture>(testOutputHelper, fixture)
     {
