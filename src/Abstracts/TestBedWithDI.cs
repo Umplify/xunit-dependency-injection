@@ -49,10 +49,7 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 	/// </summary>
 	private void InjectProperties(Type derivedType)
 	{
-		var injectableProperties = derivedType.GetProperties(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-			.Where(prop => prop.GetCustomAttribute<InjectAttribute>() != null && prop.CanWrite);
-
-		foreach (var property in injectableProperties)
+		foreach (var property in GetInjectableProperties(derivedType))
 		{
 			var injectAttribute = property.GetCustomAttribute<InjectAttribute>()!;
 			var service = injectAttribute.Required
@@ -61,6 +58,33 @@ public abstract class TestBedWithDI<TFixture> : TestBed<TFixture>
 			if (service != null)
 			{
 				property.SetValue(this, service);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Finds the writable [Inject] properties of a test class and its base classes, most derived first.
+	/// </summary>
+	/// <remarks>
+	/// Each class is examined on its own because reflection over a derived type leaves out the private
+	/// properties of its base classes and reports their private setters as missing.
+	/// </remarks>
+	private static IEnumerable<PropertyInfo> GetInjectableProperties(Type derivedType)
+	{
+		// An overridden property appears once per class that declares it; only the most derived one counts.
+		HashSet<MethodInfo> setters = [];
+		for (var type = derivedType; type is not null && type != typeof(TestBedWithDI<TFixture>); type = type.BaseType)
+		{
+			var declaredProperties = type.GetProperties(
+				BindingFlags.DeclaredOnly | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+			foreach (var property in declaredProperties)
+			{
+				if (property.GetCustomAttribute<InjectAttribute>() is not null
+					&& property.SetMethod is { } setter
+					&& setters.Add(setter.GetBaseDefinition()))
+				{
+					yield return property;
+				}
 			}
 		}
 	}
